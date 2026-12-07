@@ -367,7 +367,7 @@ function isEcho(t){if(typeof mode!=='undefined'&&mode==='learn'&&learn.awaiting=
 const WORKER_URL = 'https://talking-hearts.jallan-pro19.workers.dev';
 async function callWorker(mode,messages,signal){
   const r=await fetch(WORKER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({mode,lang:$('lang').value,messages}),signal});
+    body:JSON.stringify({mode,lang:$('lang').value,tz:(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return ''}})(),messages}),signal});
   if(r.status===429)throw {code:'rate_limited',message:'Daily limit reached'};
   if(!r.ok)throw {code:'server_'+r.status,message:'AI server error '+r.status};
   return r.json();
@@ -478,7 +478,8 @@ function startRec(){
       if(state!=='LISTENING'||performance.now()<ignoreUntil)return;
       if(isEcho(f+p))return;
       if(f)heard=(heard+' '+f).trim(); partial=p; showLive(); clearTimeout(idleT); armSilence(f&&!p?1400:2200); };
-    rec.onerror=e=>{ log('Browser speech error: '+e.error);
+    rec.onerror=e=>{ if(e.error==='aborted')return;   // we restarted it on purpose
+      log('Browser speech error: '+e.error);
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){srOK=false;engines();rec=null;
         if(session&&dict&&!dictOn){waitingPress=true;setState('IDLE','Your turn: press the heart to answer.');}
         else if(session){endSessionWith('The microphone is blocked. Allow the microphone for this page (the icon in the address bar), then press the heart again.');CUES.nohear.play();}}};
@@ -971,7 +972,12 @@ function browserSpeak(reply,done){
   // Speak one sentence at a time, so turning the volume knob takes effect within a sentence.
   const parts=(reply.match(/[^.!?।。！？]+[.!?।。！？]*/g)||[reply]).map(x=>x.trim()).filter(Boolean);
   const my=run; let i=0; speechSynthesis.cancel();
+  // Between sentences Rama takes a short breath, and the microphone restarts fresh. With laptop speakers
+  // the mic also hears Rama, so a short, fresh listening window lets a "stop" in the gap be caught quickly.
   const next=()=>{ if(my!==run){return;} if(i>=parts.length){done(true);return;}
+    if(i>0&&session&&SR&&srOK&&!dictOn){ stopRec(); setTimeout(()=>{ if(session&&my===run&&!rec)startRec(); },40); }
+    setTimeout(()=>{ if(my===run)say(); }, i>0?350:0); };
+  const say=()=>{
     const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
     const pv=pickVoice();if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
     u.rate=+$('pace').value;u.pitch=+$('depth').value;u.volume=vol/100;
