@@ -225,6 +225,7 @@ let dict=null, tts=null, sample=null, rec=null, srOK=true, hearMode='typing';
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 
 function setState(s,hint){
+  if(state!==s)rlog('state '+s);
   state=s;
   const c=COLORS[s];
   $('light').style.setProperty('--lc',c); $('dot').style.setProperty('--lc',c);
@@ -237,6 +238,14 @@ function setState(s,hint){
 // ---------- log + tests ----------
 const t0=performance.now();
 function log(m){const ts=((performance.now()-t0)/1000).toFixed(2).padStart(7,' ');$('log').textContent+=ts+'s  '+m+'\n';$('log').scrollTop=1e9;}
+// Diagnostics: copy event-log lines to Jai's server log so problems on real devices can be fixed.
+var DIAG_ID=Math.random().toString(36).slice(2,8), diagQ=[], diagT=null;
+function rlog(m){ try{ if(typeof WORKER_URL==='undefined'||!WORKER_URL||location.protocol==='file:')return;
+  diagQ.push(((performance.now()-t0)/1000).toFixed(1)+'s '+String(m).slice(0,240)); if(diagQ.length>40)diagQ.shift();
+  clearTimeout(diagT); diagT=setTimeout(()=>{ const lines=diagQ; diagQ=[];
+    fetch(WORKER_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({mode:'log',id:DIAG_ID,ua:navigator.userAgent.slice(0,80),lines})}).catch(()=>{}); },1500);
+}catch(e){} }
+const _log0=log; log=function(m){ _log0(m); rlog(m); };
 const TESTS=[
  ['talk','TALK starts listening','Blue light + rising cue'],
  ['heard','Speech recognised','My words appear as text'],
@@ -390,7 +399,7 @@ const jsonFrom=t=>{const m=String(t||'').match(/\{[\s\S]*\}/);return JSON.parse(
 // Try the Claude server first; if it isn't set up or fails, use the free AI.
 async function withBackup(serverCall,freeCall){
   if(WORKER_URL){
-    try{ const r=await serverCall(); if(aiSource!=='claude'){aiSource='claude';engines();} return r; }
+    try{ const t1=performance.now(); const r=await serverCall(); rlog('Claude server OK in '+((performance.now()-t1)/1000).toFixed(1)+'s: '+JSON.stringify(r).length+' chars'); if(aiSource!=='claude'){aiSource='claude';engines();} return r; }
     catch(e){ if(isAbort(e))throw e; log('Claude server problem ('+(e.code||e.message)+'), using free AI'); }
   }
   const r=await freeCall(); if(aiSource!=='free'){aiSource='free';engines();} return r;
@@ -464,6 +473,7 @@ function startRec(){
     rec=new SR(); rec.lang=srLang(); rec.interimResults=true; rec.continuous=true;
     rec.onresult=e=>{ let f='',p='';
       for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i]; if(r.isFinal)f+=r[0].transcript; else p+=r[0].transcript;}
+      if(state!=='LISTENING'&&(f||p))rlog('mic during '+state+': '+(f||p).slice(-60));
       if(checkVoiceStop(f+p))return;                      // "stop" works in every stage
       if(state!=='LISTENING'||performance.now()<ignoreUntil)return;
       if(isEcho(f+p))return;
@@ -472,8 +482,8 @@ function startRec(){
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){srOK=false;engines();rec=null;
         if(session&&dict&&!dictOn){waitingPress=true;setState('IDLE','Your turn: press the heart to answer.');}
         else if(session){endSessionWith('The microphone is blocked. Allow the microphone for this page (the icon in the address bar), then press the heart again.');CUES.nohear.play();}}};
-    rec.onend=()=>{ rec=null; if(session&&['LISTENING','THINKING','SPEAKING'].includes(state)&&srOK&&!dictOn)startRec(); };
-    rec.start();
+    rec.onend=()=>{ rlog('mic ended in '+state); rec=null; if(session&&['LISTENING','THINKING','SPEAKING'].includes(state)&&srOK&&!dictOn)startRec(); };
+    rec.start(); rlog('mic started ('+state+', '+rec.lang+')');
   }catch(e){rec=null;log('Browser speech failed: '+e.message);}
 }
 function stopRec(){ if(rec){const r=rec;rec=null;r.onend=null;try{r.abort()}catch(e){}} }
@@ -600,6 +610,7 @@ const T=()=>L10N[curLang()];
 const srLang=()=>LANGS[curLang()].sr;
 function langRule(){return '\nReply in '+LANGS[curLang()].ai+'.';}
 async function think(text){
+  rlog('heard ('+mode+'): '+String(text).slice(0,80));
   addTurn('you','You',text);
   history.push({role:'user',content:text});
   setState('THINKING','Rama is thinking…');
@@ -620,7 +631,7 @@ async function think(text){
     log('AI error: '+(e.code||e.message)); if(e.code==='not_granted'){sample=null;engines();}
     if(e.code==='rate_limited')reply='I need a little rest. Please try again in a moment.';
   }
-  if(my!==run||state!=='THINKING')return;
+  if(my!==run||state!=='THINKING'){rlog('chat reply dropped: run '+(my===run)+', state '+state);return;}
   stopTicks();
   if(!reply)reply=scripted(text);
   const secs=((performance.now()-tStart)/1000).toFixed(1);
@@ -793,7 +804,7 @@ async function learnTurn(text,my){
     try{ const r=await askAI('lesson',learn.hist.slice(-10),ctrl.signal); chunk=String(r.text||'').trim(); isLive=!!chunk; }
     catch(e){ if(my!==run)return; log('AI lesson error: '+(e.code||e.message)); }
   }
-  if(my!==run||state!=='THINKING')return;
+  if(my!==run||state!=='THINKING'){rlog('lesson dropped: run '+(my===run)+', state '+state);return;}
   if(!chunk)chunk=offlineChunk();
   learn.hist.push({role:'assistant',content:chunk}); learn.notes.push(chunk); learn.chunks++;
   result('lesson',(isLive?'AI taught ':'Offline lesson, ')+learn.chunks+' part(s), each ending with a question',true);
