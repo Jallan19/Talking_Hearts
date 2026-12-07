@@ -340,11 +340,16 @@ engines();
 // Is this text just the microphone hearing Rama's own last reply? (echo guard)
 let speechEndAt=0;   // when Rama last finished speaking
 function isEcho(t){if(typeof mode!=='undefined'&&mode==='learn'&&learn.awaiting==='answer')return false;   // quiz answers repeat the options on purpose
-  // Only a longer phrase heard just after Rama stops can be her own voice. A short answer ("France", "Agra") is always the person.
-  if(performance.now()-speechEndAt>1500)return false;
-  if(String(t||'').trim().split(/\s+/).length<3&&!/[\u3040-\u30ff\u4e00-\u9fff]/.test(t||''))return false;
-  t=(t||'').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim(); if(t.length<4||!lastReply)return false;
-  return lastReply.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').includes(t);}
+  // A short answer ("France", "Agra") is always the person. A longer phrase heard soon after Rama spoke,
+  // whose words mostly come from her last reply, is the microphone hearing the speaker.
+  if(!lastReply||performance.now()-speechEndAt>8000)return false;
+  const norm=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
+  const a=norm(t), r=norm(lastReply); if(!a)return false;
+  if(/[\u3040-\u30ff\u4e00-\u9fff]/.test(a)){ const ch=[...a.replace(/ /g,'')]; if(ch.length<4)return false;
+    let hit=0; for(let i=0;i<ch.length-1;i++) if(r.replace(/ /g,'').includes(ch[i]+ch[i+1]))hit++; return hit/(ch.length-1)>=0.6; }
+  const w=a.split(' '); if(w.length<3)return false;
+  const rw=new Set(r.split(' ')); let hit=0; for(const x of w) if(rw.has(x))hit++;
+  return hit/w.length>=0.6;}
 // ============================================================
 //  PUBLIC VERSION: connect to Jai's tiny AI server (Cloudflare Worker)
 //  Paste the Worker's web address between the quotes below.
@@ -443,10 +448,11 @@ function listenAgain(first){
   waitingPress=false;
   heard='';partial='';$('live').textContent='';
   speechEndAt=performance.now();
-  ignoreUntil=performance.now()+(first?0:(mode==='learn'&&learn.awaiting==='answer'?1500:900));            // skip the tail of Rama's own voice
+  ignoreUntil=performance.now()+(first?0:(mode==='learn'&&learn.awaiting==='answer'?1500:1200));            // skip the tail of Rama's own voice
   setState('LISTENING',first?'Listening. Speak, then pause when you finish.':'Your turn. Speak whenever you like.');
   CUES.listen.play();
-  if(!dictOn&&!rec)startRec();                            // browser speech: restart each turn (no extra press)
+  if(!dictOn){ if(first){ if(!rec)startRec(); }          // browser speech: restart each turn (no extra press)
+    else { stopRec(); const myRun=run; setTimeout(()=>{ if(session&&run===myRun&&state==='LISTENING'&&!rec&&!dictOn)startRec(); },350); } }
   clearTimeout(silenceT);clearTimeout(idleT);
   idleT=setTimeout(()=>{ if(session&&state==='LISTENING'&&!(heard+partial).trim()){
       endSessionWith("I'll be here when you need me. Press the heart to talk again.");CUES.stop.play();
