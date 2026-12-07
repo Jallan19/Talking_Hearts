@@ -183,7 +183,7 @@ th{font-size:14px;color:var(--mute)}
         <div class="qtext" id="qText"></div>
         <div class="qopts" id="qOpts"></div>
       </div>
-      <p class="note"><b>Privacy:</b> your browser turns your speech into text (Chrome uses Google, Safari uses Apple). Only the words are sent to an AI to write Rama's reply. Talking Hearts doesn't store your conversation. Please don't share personal details. Each visitor gets a limited number of replies per day.</p>
+      <p class="note"><b>Privacy:</b> your browser turns your speech into text (Chrome uses Google, Safari uses Apple). Only the words are sent to an AI to write Rama's reply: Claude through Jai's server, or the free Pollinations service as a backup. Talking Hearts doesn't store your conversation. Please don't share personal details. Each visitor gets a limited number of replies per day.</p>
       <p class="note">Rama is an AI. Replies can be wrong. The microphone is only on during a conversation: from the heart press until STOP, or 30 seconds of silence. Tip: headphones stop the microphone hearing Rama’s own voice.</p>
     </section>
   </div>
@@ -332,7 +332,8 @@ function stopTicks(){clearTimeout(tickT);tickT=null;}
 let waitingPress=false, session=false, dictOn=false, idleT=null, ignoreUntil=0, lastReply='';
 function engines(){
   $('eHear').textContent=(SR&&srOK)?'Browser speech':'Not available in this browser';
-  $('eThink').textContent=sample?'AI (live)':'Scripted (AI not connected)';
+  $('eThink').textContent=typeof aiSource==='undefined'?'checking…':aiSource==='claude'?'AI (Claude server)':'Free AI (backup)';
+  if(location.protocol==='file:')$('eHear').textContent='Needs a website (https)';
   $('eVoice').textContent=('speechSynthesis' in window)?'Browser voice':tts?'Claude voice':'Text only';
 }
 engines();
@@ -349,7 +350,7 @@ function isEcho(t){if(typeof mode!=='undefined'&&mode==='learn'&&learn.awaiting=
 //  Paste the Worker's web address between the quotes below.
 //  Leave it empty and Rama gives simple scripted replies instead.
 // ============================================================
-const WORKER_URL = '';
+const WORKER_URL = 'https://talking-hearts.jallan-pro19.workers.dev';
 async function callWorker(mode,messages,signal){
   const r=await fetch(WORKER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({mode,lang:$('lang').value,messages}),signal});
@@ -357,20 +358,51 @@ async function callWorker(mode,messages,signal){
   if(!r.ok)throw {code:'server_'+r.status,message:'AI server error '+r.status};
   return r.json();
 }
-if(WORKER_URL){
-  // The page only sends the conversation. The server adds Rama's instructions and keeps the key secret.
-  sample=async(msgs,opts={})=>{
-    const clean=msgs.map((m,i)=>({role:m.role,content:i===0?String(m.content).split('\n\nThe person says: ').pop():String(m.content)}));
-    const d=await callWorker('chat',clean,opts.signal); return {text:d.text||''};
-  };
-  sample.json=async(msgs,opts={})=>{
-    const req=String(msgs[msgs.length-1].content).split('Their request: ').pop();
-    return callWorker('song',[{role:'user',content:req}],opts.signal);
-  };
-} else {
-  addTurn('sys','','AI not connected yet, so Rama gives simple scripted replies. (Jai: add the Worker address in the code.)');
+// ============================================================
+//  FREE BACKUP AI (Pollinations): no account, no key.
+//  Used when the Claude server isn't set up yet, or if it fails.
+//  It is slower and rate-limited, so the Claude server stays first choice.
+// ============================================================
+var aiSource=WORKER_URL?'claude':'free';   // var: engines() may read it before this line runs
+const isAbort=e=>e&&(e.name==='AbortError'||e.code==='aborted');
+async function freeAI(system,msgs,signal){
+  const body={model:'openai',private:true,referrer:'talking-hearts',messages:[{role:'system',content:system},...msgs]};
+  let r=null;
+  try{ r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal}); }
+  catch(e){ if(isAbort(e))throw e; }
+  if(r&&r.status===429)throw {code:'rate_limited',message:'Free AI is busy'};
+  if(r&&r.ok){ const d=await r.json().catch(()=>null);
+    const t=d&&d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content;
+    if(t)return String(t).trim(); }
+  // second try: the simple address
+  const prompt=(system+'\n\n'+msgs.map(m=>(m.role==='user'?'Person: ':'Rama: ')+m.content).join('\n')+'\nRama:').slice(-2000);
+  const r2=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai&private=true',{signal});
+  if(r2.status===429)throw {code:'rate_limited',message:'Free AI is busy'};
+  if(!r2.ok)throw {code:'free_ai_'+r2.status,message:'Free AI error '+r2.status};
+  return (await r2.text()).trim();
 }
-engines(); log('Public version. AI server: '+(WORKER_URL?'connected':'not set'));
+const jsonFrom=t=>{const m=String(t||'').match(/\{[\s\S]*\}/);return JSON.parse(m?m[0]:t);};
+// Try the Claude server first; if it isn't set up or fails, use the free AI.
+async function withBackup(serverCall,freeCall){
+  if(WORKER_URL){
+    try{ const r=await serverCall(); if(aiSource!=='claude'){aiSource='claude';engines();} return r; }
+    catch(e){ if(isAbort(e))throw e; log('Claude server problem ('+(e.code||e.message)+'), using free AI'); }
+  }
+  const r=await freeCall(); if(aiSource!=='free'){aiSource='free';engines();} return r;
+}
+sample=async(msgs,opts={})=>{
+  const clean=msgs.map((m,i)=>({role:m.role,content:i===0?String(m.content).split('\n\nThe person says: ').pop():String(m.content)}));
+  return withBackup(async()=>({text:(await callWorker('chat',clean,opts.signal)).text||''}),
+                    async()=>({text:await freeAI(PROMPT+langRule(),clean,opts.signal)}));
+};
+sample.json=async(msgs,opts={})=>{
+  const req=String(msgs[msgs.length-1].content).split('Their request: ').pop();
+  return withBackup(()=>callWorker('song',[{role:'user',content:req}],opts.signal),
+                    async()=>jsonFrom(await freeAI(SONG_PROMPT+langRule(),[{role:'user',content:req}],opts.signal)));
+};
+if(location.protocol==='file:')addTurn('sys','','This page was opened as a file, so the browser blocks the microphone. Put it on a website (https), for example GitHub Pages (README Step 3), and open that link instead.');
+if(!WORKER_URL)addTurn('sys','','Using the free backup AI. Set up the Claude server for faster, more reliable replies and real SOS messages.');
+engines(); log('Public version. AI: '+(WORKER_URL?'Claude server (free AI as backup)':'free AI only'));
 
 function showLive(){$('live').textContent=(heard+' '+partial).trim();}
 function armSilence(ms){clearTimeout(silenceT);silenceT=setTimeout(finishTurn,ms);}
@@ -710,8 +742,8 @@ const NEWTOPIC_RE=/\b(new topic|another topic|different topic|something else|cha
 const MORE_RE=/\b(more|continue|carry on|keep going|tell me more|encore|davantage|lagi)\b|और|más|继续|更多|もっと|続けて|المزيد/i;
 const isHi=()=>curLang()==='hi';
 async function askAI(kind,msgs,signal){
-  if(WORKER_URL)return callWorker(kind,msgs,signal);         // the server adds the instructions
-  throw {code:'no_ai',message:'AI not connected'};
+  return withBackup(()=>callWorker(kind,msgs,signal),          // the server adds the instructions
+    async()=>{ const t=await freeAI(LEARN_PROMPTS[kind]+langRule(),msgs,signal); return kind==='quiz'?jsonFrom(t):{text:t}; });
 }
 function onLearn(){
   audio();
