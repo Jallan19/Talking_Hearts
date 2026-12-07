@@ -490,6 +490,15 @@ function startRec(){
     rec.start(); rlog('mic started ('+state+', '+rec.lang+')');
   }catch(e){rec=null;log('Browser speech failed: '+e.message);}
 }
+// Restart the microphone gently: stop() (not abort) lets the browser finish words it is still hearing,
+// such as a "stop" said just before Rama's next sentence, and only then starts a fresh listener.
+function softRestartRec(){
+  const r=rec; if(!r){ startRec(); return; }
+  rec=null; let done=false;
+  const again=()=>{ if(done)return; done=true; if(session&&!rec)startRec(); };
+  r.onend=again; setTimeout(again,700);                  // some browsers are slow to end: don't wait forever
+  try{ r.stop(); }catch(e){ again(); }
+}
 function stopRec(){ if(rec){const r=rec;rec=null;r.onend=null;try{r.abort()}catch(e){}} }
 function finishTurn(){
   if(state!=='LISTENING'||!session)return;
@@ -1034,13 +1043,15 @@ if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loa
 function browserSpeak(reply,done){
   if(!('speechSynthesis' in window)){setTimeout(()=>done(false),Math.min(9000,reply.split(' ').length*380));return;}
   // Speak one sentence at a time, so turning the volume knob takes effect within a sentence.
-  const parts=(reply.match(/[^.!?।。！？]+[.!?।。！？]*/g)||[reply]).map(x=>x.trim()).filter(Boolean);
+  let parts=(reply.match(/[^.!?।。！？]+[.!?।。！？]*/g)||[reply]).map(x=>x.trim()).filter(Boolean);
+  // Long sentences are split at commas, so there are more short pauses where a "stop" is heard clearly.
+  parts=parts.flatMap(p=>p.split(/\s+/).length>12?(p.match(/[^,;:，、،]+[,;:，、،]?/g)||[p]).map(x=>x.trim()).filter(Boolean):[p]);
   const my=run; let i=0; speechSynthesis.cancel();
   // Between sentences Rama takes a short breath, and the microphone restarts fresh. With laptop speakers
   // the mic also hears Rama, so a short, fresh listening window lets a "stop" in the gap be caught quickly.
   const next=()=>{ if(my!==run){return;} if(i>=parts.length){done(true);return;}
-    if(i>0&&session&&SR&&srOK&&!dictOn){ stopRec(); setTimeout(()=>{ if(session&&my===run&&!rec)startRec(); },40); }
-    setTimeout(()=>{ if(my===run)say(); }, i>0?350:0); };
+    if(session&&SR&&srOK&&!dictOn)softRestartRec();      // fresh mic for each part, WITHOUT losing what was just said
+    setTimeout(()=>{ if(my===run)say(); }, i>0?450:0); };
   const say=()=>{
     const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
     const pv=pickVoice();if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
