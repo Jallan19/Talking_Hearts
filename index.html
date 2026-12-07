@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talking Hearts V3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, calm, clear — made for an older person and a curious teacher.
+   IDEA: the real Talking Hearts device sitting on a table, working.
+   PICTURE: the pebble device itself — heart TALK, octagon STOP, round SOS, dial, status light.
+   COLOUR and TYPE: cream shell, lavender heart TALK, blue octagon STOP, red round SOS, green LEARN bar (as in the Tinkercad model); Nunito.
+   LAYOUT: device left, conversation right; sound cues and test results below. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2eefb,#17122a);--card:light-dark(#ffffff,#221b3a);--ink:light-dark(#241b38,#efeaff);
+--mute:light-dark(#6b6185,#b3a9cf);--line:light-dark(#e2dbf3,#352c55);
+--shell:#f1e6c8;--shell2:#d8c391;--heart:#b07ee8;--stop:#3f8fe0;--sos:#e0402c;--learn:#5cc94e;
+--idle:#ffffff;--listen:#3b82f6;--think:#f5b400;--speak:#22a04b;--alarm:#e2453c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0;font-weight:900;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px;font-weight:800}
+.sub{color:var(--mute);margin:6px 0 0;max-width:62ch}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:22px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border-radius:24px;padding:22px;border:1px solid var(--line)}
+/* device */
+.stage{display:grid;place-items:center;padding:10px 0 4px}
+.device{position:relative;width:min(100%,460px);aspect-ratio:1.45;border-radius:48% 48% 40% 40%/58% 58% 42% 42%;
+background:radial-gradient(120% 90% at 30% 20%,#fdf8ea 0,var(--shell) 45%,var(--shell2) 100%);
+box-shadow:inset 0 -14px 24px #a48a5266,inset 0 10px 18px #fff8,0 26px 40px #3a2d6a33}
+.grille{position:absolute;top:6%;left:50%;translate:-50% 0;width:34%;height:14%;
+background:radial-gradient(circle,#4b4a5c 34%,transparent 38%) 0 0/12px 12px;opacity:.55;border-radius:40%}
+.ctrl{position:absolute;border:0;cursor:pointer;display:grid;place-items:center;font:900 15px Nunito,sans-serif;color:#fff;
+transition:transform .12s, filter .12s;-webkit-tap-highlight-color:transparent}
+.ctrl:active{transform:translateY(4px) scale(.97)}
+.ctrl:focus-visible{outline:4px solid #163e71;outline-offset:4px}
+#talk{left:50%;top:24%;translate:-50% 0;width:29%;aspect-ratio:1.05;background:none;padding:0}
+#talk svg{width:100%;height:100%;filter:drop-shadow(0 8px 6px #4b2d8a66)}
+#talk span{position:absolute;top:34%;font-size:clamp(15px,3.4vw,22px);letter-spacing:.05em}
+#stop{left:12%;top:32%;width:17%;aspect-ratio:1;background:var(--stop);color:#fff;
+clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);box-shadow:inset 0 -6px 0 #0003}
+#sos{right:12%;top:34%;width:15%;aspect-ratio:1;border-radius:50%;background:var(--sos);color:#fff;box-shadow:inset 0 -6px 0 #0002,0 6px 8px #0002}
+#dial{position:absolute;right:-4%;top:40%;width:13%;aspect-ratio:1;border-radius:50%;background:repeating-conic-gradient(#e7d7ae 0 6deg,#cdb880 6deg 12deg);
+box-shadow:0 5px 8px #0003;touch-action:none;cursor:grab}
+.knob{position:relative;touch-action:none;cursor:grab;border-radius:50%;outline-offset:4px}
+.knob:focus-visible{outline:4px solid #163e71}
+.knob .cap{position:absolute;inset:0;border-radius:50%;rotate:var(--rot,0deg)}
+.dialwrap{position:relative;width:150px;height:150px;display:grid;place-items:center;flex:none}
+.dialwrap .sc{position:absolute;font-size:13px;font-weight:800;color:var(--mute)}
+.dialwrap .s0{top:0;left:50%;translate:-50% 0}.dialwrap .s25{right:0;top:50%;translate:0 -50%}.dialwrap .s50{bottom:0;left:50%;translate:-50% 0}.dialwrap .s75{left:0;top:50%;translate:0 -50%}
+.dialwrap::before{content:'';position:absolute;top:17px;left:50%;width:2px;height:8px;background:var(--mute);translate:-50% 0}
+.knob .cap::after{content:"";position:absolute;top:8%;left:46%;width:8%;height:32%;background:#5b4a2a;border-radius:3px}
+.volrow{display:flex;align-items:center;gap:16px;margin-top:14px;flex-wrap:wrap}
+#bigDial{width:96px;height:96px;background:repeating-conic-gradient(#e7d7ae 0 6deg,#cdb880 6deg 12deg);box-shadow:0 6px 12px #0003,inset 0 0 0 6px #fff6}
+#bigDial .cap::after{background:#3a2d1a;height:30%}
+.vmeter{flex:1;min-width:160px}
+.vbar{height:14px;border-radius:9px;background:light-dark(#ece6fa,#2c2448);overflow:hidden}
+.vbar i{display:block;height:100%;width:var(--v,60%);background:linear-gradient(90deg,#b07ee8,#f2b72e);transition:width .1s}
+.vnum{font-size:26px;font-weight:900}
+.vbtn{width:48px;height:48px;border-radius:50%;font-size:24px;padding:0}
+#learnBtn{left:50%;top:68%;translate:-50% 0;width:36%;height:12%;border-radius:10px;background:var(--learn);color:#173f12;
+font-size:clamp(14px,3.2vw,21px);letter-spacing:.12em;box-shadow:inset 0 -5px 0 #0002,0 6px 8px #0002}
+#learnBtn.on{outline:4px solid #fff;outline-offset:2px}
+.quiz{margin-top:12px;padding:14px;border-radius:16px;background:light-dark(#eefbea,#173016);border:2px solid var(--learn)}
+.quiz .qtop{font-size:14px;font-weight:800;color:light-dark(#2f6d27,#9be38f)}
+.quiz .qprog{font-size:14px;color:var(--mute)}
+.quiz .qtext{font-size:20px;font-weight:800;margin:6px 0 10px;line-height:1.3}
+.qopts{display:grid;gap:8px}
+.qopt{font:700 17px Nunito,sans-serif;text-align:left;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.qopt b{display:inline-block;width:1.6em;color:light-dark(#2f6d27,#9be38f)}
+.qres{font-size:15px;padding:6px 0;border-bottom:1px solid var(--line)}.qres span{color:var(--mute)}
+.qres.ok::first-letter{color:#1f8a43}
+.light{position:absolute;left:50%;bottom:5%;translate:-50% 0;width:7%;aspect-ratio:1;border-radius:50%;background:var(--lc,#fff);
+box-shadow:0 0 18px 4px var(--lc,#fff);transition:background .3s, box-shadow .3s}
+.light.pulse{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.light.pulse{animation:none}}
+.labels{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--mute);font-size:14px;margin-top:12px}
+.statusbox{margin-top:14px;padding:14px 16px;border-radius:16px;background:light-dark(#f7f4fd,#1b1530);border:1px solid var(--line)}
+.state{font-size:24px;font-weight:900;display:flex;align-items:center;gap:10px}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--lc,#ccc);border:2px solid #0002;flex:none}
+.hint{color:var(--mute);font-size:15px;margin-top:2px}
+.engines{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:light-dark(#ece6fa,#2c2448);white-space:nowrap}
+.pill b{font-weight:800}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+select,input,.btn{font:700 16px Nunito,sans-serif;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;padding:8px 12px}
+.btn{cursor:pointer;background:var(--heart);border-color:var(--heart);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink)}
+/* conversation */
+#chat{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto;padding-right:4px;min-height:200px}
+.turn{padding:12px 14px;border-radius:16px;max-width:88%;white-space:pre-wrap}
+.turn small{display:block;font-size:13px;font-weight:800;color:var(--mute)}
+.you{align-self:flex-end;background:light-dark(#dcebff,#1e3357)}
+.rama{align-self:flex-start;background:light-dark(#efe7ff,#2f2552)}
+.sys{align-self:center;font-size:14px;color:var(--mute);text-align:center}
+#live{color:var(--mute);font-style:italic;min-height:1.5em;margin-top:8px}
+form{display:flex;gap:8px;margin-top:10px}form input{flex:1}
+/* cues + tests */
+.cues{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.cue{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:light-dark(#f7f4fd,#1b1530);border:1px solid var(--line)}
+.cue button{width:44px;height:44px;border-radius:50%;border:0;background:var(--heart);color:#fff;font-size:16px;cursor:pointer;flex:none}
+.cue b{display:block}.cue span{font-size:14px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute)}
+.pass{color:#1f8a43;font-weight:900}.fail{color:#d33;font-weight:900}.wait{color:var(--mute)}
+#log{font:13px/1.5 ui-monospace,Menlo,monospace;max-height:220px;overflow:auto;background:light-dark(#f7f4fd,#120e22);border-radius:12px;padding:10px;white-space:pre-wrap;margin:10px 0 0}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Talking Hearts V3</h1>
+  <p class="sub">Press the heart once and just talk. Rama listens, thinks, answers out loud, then listens again, until you press STOP. Ask her to sing and she will write and sing an original song. Press the green LEARN bar to learn about any topic, then take a short quiz. Every stage has its own sound. Prototype by Jai Allan.</p>
+
+  <div class="grid">
+    <section class="card" aria-label="Talking Hearts device">
+      <div class="stage">
+        <div class="device" id="device">
+          <div class="grille" aria-hidden="true"></div>
+          <button class="ctrl" id="stop" aria-label="STOP: end now">STOP</button>
+          <button class="ctrl" id="talk" aria-label="TALK: start a conversation">
+            <svg viewBox="0 0 100 92" aria-hidden="true"><path d="M50 88C20 66 3 50 3 28 3 13 15 3 29 3c9 0 16 5 21 12C55 8 62 3 71 3c14 0 26 10 26 25 0 22-17 38-47 60z" fill="#b07ee8" stroke="#7a4fc4" stroke-width="3"/><path d="M22 18c5-6 14-7 20-2" stroke="#fff8" stroke-width="5" fill="none" stroke-linecap="round"/></svg>
+            <span>TALK</span>
+          </button>
+          <button class="ctrl" id="sos" aria-label="SOS: emergency alarm">SOS</button>
+          <button class="ctrl" id="learnBtn" aria-label="LEARN: learn something new and take a quiz">LEARN</button>
+          <div class="ctrl knob" id="dial" role="slider" tabindex="0" aria-label="Volume knob" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"><div class="cap"></div></div>
+          <div class="light" id="light" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="labels"><span>■ STOP: end now</span><span>♥ TALK: start conversation</span><span>● SOS</span><span>▬ LEARN: lesson + quiz</span><span>◎ Volume (right side)</span></div>
+      <div class="volrow">
+        <div class="dialwrap"><span class="sc s0">0 / 100</span><span class="sc s25">25</span><span class="sc s50">50</span><span class="sc s75">75</span>
+          <div class="knob" id="bigDial" role="slider" tabindex="0" aria-label="Volume knob, large" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"><div class="cap"></div></div></div>
+        <div class="vmeter"><div class="vnum" id="vnum">Volume 60%</div><div class="vbar"><i id="vbar"></i></div>
+          <div class="note">12 o'clock = 0%, 3 = 25%, 6 = 50%, 9 = 75%, all the way round = 100%. Turn clockwise to go up. Drag, scroll or use the arrow keys.</div></div>
+        <button class="btn ghost vbtn" id="vdown" type="button" aria-label="Volume down">−</button>
+        <button class="btn ghost vbtn" id="vup" type="button" aria-label="Volume up">+</button>
+      </div>
+
+      <div class="statusbox" role="status" aria-live="polite">
+        <div class="state"><span class="dot" id="dot"></span><span id="stateName">Ready</span></div>
+        <div class="hint" id="hint">Press the heart once (or the T key) to start a conversation.</div>
+        <div class="engines">
+          <span class="pill">Hearing: <b id="eHear">checking…</b></span>
+          <span class="pill">Thinking: <b id="eThink">checking…</b></span>
+          <span class="pill">Voice: <b id="eVoice">checking…</b></span>
+          <span class="pill">Mode: <b id="eMode">Chat</b></span>
+        </div>
+      </div>
+      <div class="row">
+        <label for="lang">Language</label>
+        <select id="lang"><option value="en">English</option><option value="hi">हिन्दी (Hindi)</option><option value="ms">Bahasa Melayu</option><option value="id">Bahasa Indonesia</option><option value="fr">Français (French)</option><option value="es">Español (Spanish)</option><option value="zh">中文 (Mandarin)</option><option value="ja">日本語 (Japanese)</option><option value="ar">العربية (Arabic)</option></select>
+        <span class="note">Keys: T = TALK, L = LEARN, Esc = STOP</span>
+      </div>
+      <div class="row">
+        <label for="voice">Voice</label>
+        <select id="voice" style="max-width:100%"><option>Loading voices…</option></select>
+        <button class="btn ghost" id="preview" type="button">▶ Preview</button>
+        <button class="btn ghost" id="singBtn" type="button">♪ Hear Rama sing</button>
+      </div>
+      <div class="row">
+        <label for="pace">Pace</label><input type="range" id="pace" min="0.7" max="1.1" step="0.05" value="0.85" style="min-height:auto;padding:0;width:120px">
+        <label for="depth">Depth</label><input type="range" id="depth" min="0.6" max="1.2" step="0.05" value="0.8" style="min-height:auto;padding:0;width:120px">
+        <span class="note">Depth works on computer voices only. Singing always uses a computer voice, because it needs to change pitch for each note.</span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Conversation">
+      <h2>Conversation with Rama</h2>
+      <div id="chat" aria-live="polite"><div class="sys">Press the heart once and say hello. Keep talking back and forth. Say "stop" or press STOP to end.</div></div>
+      <div id="live" aria-hidden="true"></div>
+      <div class="quiz" id="quizCard" hidden aria-live="polite">
+        <div class="qtop" id="qTopic">Learning</div>
+        <div class="qprog" id="qProg"></div>
+        <div class="qtext" id="qText"></div>
+        <div class="qopts" id="qOpts"></div>
+      </div>
+      <p class="note"><b>Privacy:</b> your browser turns your speech into text (Chrome uses Google, Safari uses Apple). Only the words are sent to an AI to write Rama's reply. Talking Hearts doesn't store your conversation. Please don't share personal details. Each visitor gets a limited number of replies per day.</p>
+      <p class="note">Rama is an AI. Replies can be wrong. The microphone is only on during a conversation: from the heart press until STOP, or 30 seconds of silence. Tip: headphones stop the microphone hearing Rama’s own voice.</p>
+    </section>
+  </div>
+</div>
+
+<div class="band">
+  <h2>Sound cues: one for every stage</h2>
+  <p class="note" style="margin-bottom:12px">Tap ▶ to hear each cue. Can someone tell them apart with their eyes closed?</p>
+  <div class="cues" id="cues"></div>
+</div>
+
+<div class="band">
+  <div class="grid">
+    <section class="card">
+      <h2>Test results (fills in as you test)</h2>
+      <table class="stack"><thead><tr><th>Test</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody id="tests"></tbody></table>
+      <p class="note">Pass for STOP = sound stops and device is back to Ready in under 300 ms. Volume: the knob changes cues, computer voice and singing.</p>
+    </section>
+    <section class="card">
+      <h2>Event log</h2>
+      <div class="row" style="margin-top:0"><button class="btn ghost" id="copyLog">Copy log</button><button class="btn ghost" id="clearLog">Clear</button><span class="note" id="copied"></span></div>
+      <div id="log"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+{
+// ---------- elements ----------
+const $=id=>document.getElementById(id);
+const COLORS={IDLE:'var(--idle)',LISTENING:'var(--listen)',THINKING:'var(--think)',SPEAKING:'var(--speak)',SOS:'var(--alarm)'};
+const NAMES={IDLE:'Ready',LISTENING:'Listening',THINKING:'Thinking',SPEAKING:'Speaking',SOS:'SOS alarm'};
+
+// ---------- state machine (same stages as the ESP32 code) ----------
+let state='IDLE', run=0, ctrl=null, silenceT=null, tickT=null, sosT=null, sosStart=0;
+let heard='', partial='', history=[], vol=60;           // volume 0-100 %
+const gainNow=()=>Math.pow(vol/100,1.6)*0.75;          // knob % -> loudness (curve feels natural)
+let dict=null, tts=null, sample=null, rec=null, srOK=true, hearMode='typing';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+
+function setState(s,hint){
+  state=s;
+  const c=COLORS[s];
+  $('light').style.setProperty('--lc',c); $('dot').style.setProperty('--lc',c);
+  $('light').classList.toggle('pulse',s==='THINKING'||s==='SOS');
+  $('stateName').textContent=NAMES[s];
+  $('hint').textContent=hint||'';
+  log('STATE → '+s);
+}
+
+// ---------- log + tests ----------
+const t0=performance.now();
+function log(m){const ts=((performance.now()-t0)/1000).toFixed(2).padStart(7,' ');$('log').textContent+=ts+'s  '+m+'\n';$('log').scrollTop=1e9;}
+const TESTS=[
+ ['talk','TALK starts listening','Blue light + rising cue'],
+ ['heard','Speech recognised','My words appear as text'],
+ ['ai','AI generates a reply','A new reply (not scripted)'],
+ ['spoken','Reply read aloud','Voice speaks the reply'],
+ ['stopL','STOP during Listening','Silent + Ready in <300 ms'],
+ ['stopT','STOP during Thinking','AI call cancelled, Ready <300 ms'],
+ ['stopS','STOP during Speaking','Voice cut off, Ready <300 ms'],
+ ['stopA','STOP during SOS','Alarm stops at once, <300 ms'],
+ ['voice','Say "stop" while Rama talks','Voice cut off, Ready <300 ms'],
+ ['sms','SOS sends a text to family','Text arrives on the phone'],
+ ['learn','LEARN starts a lesson','Rama asks what to learn'],
+ ['topic','Topic heard','Lesson on that topic'],
+ ['lesson','Lesson in small parts','Short facts + a question back'],
+ ['quiz','Quiz after the lesson','5 questions, 3 choices each'],
+ ['qright','Right answer','Praise + answer + why'],
+ ['qwrong','Wrong or "don’t know"','Correct answer + why, kindly'],
+ ['score','Quiz finished','Score out of 5 + encouragement'],
+ ['full','All 5 answers right','Fanfare, applause + confetti'],
+ ['vol','Volume dial','Cues get louder/softer'],
+];
+const results={};
+function renderTests(){
+  $('tests').innerHTML=TESTS.map(([id,name,exp])=>{const r=results[id];
+    return '<tr><td>'+name+'</td><td>'+exp+'</td><td>'+(r?esc(r.actual):'<span class="wait">not tested yet</span>')+'</td><td>'+(r?(r.ok?'<span class="pass">PASS</span>':'<span class="fail">FAIL</span>'):'')+'</td></tr>';}).join('');
+}
+function result(id,actual,ok){results[id]={actual,ok};renderTests();}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+// ---------- sound cues (Web Audio) ----------
+let ac=null;
+function audio(){ if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}} if(ac&&ac.state==='suspended')ac.resume(); return ac;}
+function tone(f,d,at=0,type='sine',g=1){const a=audio(); if(!a)return; const o=a.createOscillator(),v=a.createGain(),t=a.currentTime+at;
+  o.type=type;o.frequency.value=f;v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(Math.max(gainNow()*g,0.00011),t+0.015);v.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(v).connect(a.destination);o.start(t);o.stop(t+d+0.05); live.push(o); o.onended=()=>{live=live.filter(x=>x!==o)};}
+let live=[];
+function silenceCues(){live.forEach(o=>{try{o.stop()}catch(e){}});live=[];}
+const CUES={
+ ready:{name:'Ready',desc:'one soft chime',play:()=>tone(660,.35)},
+ listen:{name:'Listening',desc:'two notes going up',play:()=>{tone(523,.16);tone(784,.22,.15)}},
+ think:{name:'Thinking',desc:'gentle tick… tick…',play:()=>{tone(1200,.05,0,'triangle',.6);tone(1200,.05,.6,'triangle',.6);tone(1200,.05,1.2,'triangle',.6)}},
+ speak:{name:'Speaking',desc:'bright double ding',play:()=>{tone(988,.12);tone(1319,.18,.1)}},
+ stop:{name:'Stopped',desc:'two notes going down',play:()=>{tone(784,.14);tone(392,.3,.13)}},
+ nohear:{name:"Didn't hear",desc:'low double buzz',play:()=>{tone(220,.14,0,'square',.4);tone(220,.14,.22,'square',.4)}},
+ learn:{name:'Learn',desc:'three bright notes',play:()=>{tone(659,.14);tone(784,.14,.13);tone(988,.25,.26)}},
+ correct:{name:'Right answer',desc:'happy rising tune',play:()=>{tone(523,.12);tone(659,.12,.1);tone(784,.12,.2);tone(1047,.3,.3)}},
+ tryagain:{name:'Not quite',desc:'soft, gentle two notes',play:()=>{tone(440,.25,0,'sine',.7);tone(392,.35,.2,'sine',.7)}},
+ celebrate:{name:'Full marks!',desc:'fanfare, applause + confetti',play:()=>{fanfare();applause();confetti();}},
+ sos:{name:'SOS',desc:'Morse · · · — — — · · ·',play:()=>morse(true)},
+};
+$('cues').innerHTML=Object.entries(CUES).map(([k,c])=>'<div class="cue"><button data-cue="'+k+'" aria-label="Play '+c.name+' cue">▶</button><div><b>'+c.name+'</b><span>'+c.desc+'</span></div></div>').join('');
+document.querySelectorAll('[data-cue]').forEach(b=>b.onclick=()=>{ if(b.dataset.cue==='sos'){if(state==='IDLE')previewSos();} else CUES[b.dataset.cue].play(); });
+// ---------- FULL MARKS: fanfare, applause and confetti ----------
+function fanfare(){ [[523,0],[659,.12],[784,.24],[1047,.36]].forEach(([f,at])=>tone(f,.18,at,'triangle',1));
+  [523,659,784,1047].forEach(f=>tone(f,1.1,.55,'triangle',.55)); }
+function applause(){                           // many short bursts of filtered noise = clapping hands
+  const a=audio(); if(!a)return;
+  const buf=a.createBuffer(1,Math.floor(a.sampleRate*.06),a.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+  const t0=a.currentTime+.5, len=2.8;
+  for(let i=0;i<110;i++){
+    const at=t0+Math.random()*len, swell=Math.sin(Math.PI*(at-t0)/len);   // gets louder, then fades
+    const src=a.createBufferSource(), bp=a.createBiquadFilter(), g=a.createGain();
+    src.buffer=buf; bp.type='bandpass'; bp.frequency.value=900+Math.random()*1800; bp.Q.value=1.2;
+    g.gain.value=Math.max(gainNow()*1.4*(.35+.65*swell),0.0001);
+    src.connect(bp).connect(g).connect(a.destination); src.start(at); live.push(src);
+    src.onended=()=>{live=live.filter(x=>x!==src)};
+  }
+}
+function confetti(){
+  window.__confetti=(window.__confetti||0)+1;
+  const banner=document.createElement('div');
+  banner.textContent='Full marks!'; banner.setAttribute('aria-hidden','true');
+  banner.style.cssText='position:fixed;left:50%;top:18%;translate:-50% 0;z-index:51;font:900 clamp(32px,6vw,56px) Nunito,sans-serif;color:#7a4fc4;background:#fffd;padding:10px 26px;border-radius:20px;box-shadow:0 10px 30px #0003;pointer-events:none';
+  document.body.appendChild(banner); setTimeout(()=>banner.remove(),3600);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;      // banner only, no falling pieces
+  const c=document.createElement('canvas'); c.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50';
+  document.body.appendChild(c); const x=c.getContext('2d'); const W=c.width=innerWidth, H=c.height=innerHeight;
+  const cols=['#b07ee8','#3f8fe0','#e0402c','#5cc94e','#f2b72e','#ff8fb1'];
+  const P=Array.from({length:160},()=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*14-4,
+    s:6+Math.random()*7,r:Math.random()*6,vr:(Math.random()-.5)*.3,c:cols[Math.floor(Math.random()*cols.length)]}));
+  const start=performance.now();
+  const step=now=>{ const t=now-start; x.clearRect(0,0,W,H);
+    for(const p of P){ p.vy+=.35; p.vx*=.99; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr;
+      x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.globalAlpha=Math.max(0,1-t/3800); x.fillStyle=p.c; x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); x.restore(); }
+    if(t<3800)requestAnimationFrame(step); else c.remove(); };
+  requestAnimationFrame(step);
+}
+function startTicks(){stopTicks();const tick=()=>{tone(1200,.05,0,'triangle',.6);tickT=setTimeout(tick,650)};tick();}
+function stopTicks(){clearTimeout(tickT);tickT=null;}
+
+// ---------- capabilities: AI, hearing, voice ----------
+let waitingPress=false, session=false, dictOn=false, idleT=null, ignoreUntil=0, lastReply='';
+function engines(){
+  $('eHear').textContent=(SR&&srOK)?'Browser speech':'Not available in this browser';
+  $('eThink').textContent=sample?'AI (live)':'Scripted (AI not connected)';
+  $('eVoice').textContent=('speechSynthesis' in window)?'Browser voice':tts?'Claude voice':'Text only';
+}
+engines();
+// Is this text just the microphone hearing Rama's own last reply? (echo guard)
+let speechEndAt=0;   // when Rama last finished speaking
+function isEcho(t){if(typeof mode!=='undefined'&&mode==='learn'&&learn.awaiting==='answer')return false;   // quiz answers repeat the options on purpose
+  // Only a longer phrase heard just after Rama stops can be her own voice. A short answer ("France", "Agra") is always the person.
+  if(performance.now()-speechEndAt>1500)return false;
+  if(String(t||'').trim().split(/\s+/).length<3&&!/[\u3040-\u30ff\u4e00-\u9fff]/.test(t||''))return false;
+  t=(t||'').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim(); if(t.length<4||!lastReply)return false;
+  return lastReply.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').includes(t);}
+// ============================================================
+//  PUBLIC VERSION: connect to Jai's tiny AI server (Cloudflare Worker)
+//  Paste the Worker's web address between the quotes below.
+//  Leave it empty and Rama gives simple scripted replies instead.
+// ============================================================
+const WORKER_URL = '';
+async function callWorker(mode,messages,signal){
+  const r=await fetch(WORKER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({mode,lang:$('lang').value,messages}),signal});
+  if(r.status===429)throw {code:'rate_limited',message:'Daily limit reached'};
+  if(!r.ok)throw {code:'server_'+r.status,message:'AI server error '+r.status};
+  return r.json();
+}
+if(WORKER_URL){
+  // The page only sends the conversation. The server adds Rama's instructions and keeps the key secret.
+  sample=async(msgs,opts={})=>{
+    const clean=msgs.map((m,i)=>({role:m.role,content:i===0?String(m.content).split('\n\nThe person says: ').pop():String(m.content)}));
+    const d=await callWorker('chat',clean,opts.signal); return {text:d.text||''};
+  };
+  sample.json=async(msgs,opts={})=>{
+    const req=String(msgs[msgs.length-1].content).split('Their request: ').pop();
+    return callWorker('song',[{role:'user',content:req}],opts.signal);
+  };
+} else {
+  addTurn('sys','','AI not connected yet, so Rama gives simple scripted replies. (Jai: add the Worker address in the code.)');
+}
+engines(); log('Public version. AI server: '+(WORKER_URL?'connected':'not set'));
+
+function showLive(){$('live').textContent=(heard+' '+partial).trim();}
+function armSilence(ms){clearTimeout(silenceT);silenceT=setTimeout(finishTurn,ms);}
+
+// ---------- TALK: press ONCE to start a whole conversation ----------
+let speechUnlocked=false;
+function onTalk(){
+  audio();
+  if(!speechUnlocked&&'speechSynthesis' in window){speechUnlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}catch(e){}}
+  if(state==='SOS')return;
+  if(session&&waitingPress&&dict){ waitingPress=false; dictOn=true;
+    dict.start().catch(e=>{dictOn=false;log('Dictation error: '+(e.code||e.message));endSessionWith('Listening paused. Press the heart to carry on.');});
+    listenAgain(); return; }
+  if(!session){startSession();return;}
+  if(state==='LISTENING'){finishTurn();return;}          // optional: "I've finished speaking"
+  if(state==='SPEAKING'){cutVoice();listenAgain();}      // interrupt Rama and talk
+}
+function startSession(forLearn){
+  if(!dict&&!(SR&&srOK)){noVoice();return false;}
+  session=true; mode=forLearn?'learn':'chat'; $('eMode').textContent=forLearn?'Learning':'Chat';
+  if(dict){ dictOn=true;                                  // must start straight from the click
+    dict.start().catch(e=>{ dictOn=false; log('Dictation error: '+(e.code||e.message));
+      if(e.code==='not_granted'){dict=null;engines();}
+      if(session){ if(SR&&srOK){startRec();} else {endSessionWith('');noVoice();} } }); }
+  if(forLearn)return true;                                // LEARN speaks first, then listens
+  addTurn('sys','','Conversation started. Talk naturally. Say "stop" or press STOP to end.');
+  result('talk','One press started the conversation',true);
+  listenAgain(true);
+  return true;
+}
+function listenAgain(first){
+  if(!session)return;
+  if(dict&&!dictOn&&!(SR&&srOK)){            // Claude mic was paused for Claude's voice
+    setState('IDLE','Your turn: press the heart to answer. (Claude voices need one press per reply.)');
+    CUES.listen.play(); waitingPress=true;
+    clearTimeout(idleT); idleT=setTimeout(()=>{if(session&&waitingPress){endSessionWith("I'll be here when you need me. Press the heart to talk again.");CUES.stop.play();}},30000);
+    return;}
+  waitingPress=false;
+  heard='';partial='';$('live').textContent='';
+  speechEndAt=performance.now();
+  ignoreUntil=performance.now()+(first?0:(mode==='learn'&&learn.awaiting==='answer'?1500:900));            // skip the tail of Rama's own voice
+  setState('LISTENING',first?'Listening. Speak, then pause when you finish.':'Your turn. Speak whenever you like.');
+  CUES.listen.play();
+  if(!dictOn&&!rec)startRec();                            // browser speech: restart each turn (no extra press)
+  clearTimeout(silenceT);clearTimeout(idleT);
+  idleT=setTimeout(()=>{ if(session&&state==='LISTENING'&&!(heard+partial).trim()){
+      endSessionWith("I'll be here when you need me. Press the heart to talk again.");CUES.stop.play();
+      addTurn('sys','','No speech for 30 seconds, so the microphone switched off.'); } },30000);
+}
+function startRec(){
+  if(!(SR&&srOK)||!session)return;
+  try{
+    rec=new SR(); rec.lang=srLang(); rec.interimResults=true; rec.continuous=true;
+    rec.onresult=e=>{ let f='',p='';
+      for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i]; if(r.isFinal)f+=r[0].transcript; else p+=r[0].transcript;}
+      if(checkVoiceStop(f+p))return;                      // "stop" works in every stage
+      if(state!=='LISTENING'||performance.now()<ignoreUntil)return;
+      if(isEcho(f+p))return;
+      if(f)heard=(heard+' '+f).trim(); partial=p; showLive(); clearTimeout(idleT); armSilence(f&&!p?1400:2200); };
+    rec.onerror=e=>{ log('Browser speech error: '+e.error);
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){srOK=false;engines();rec=null;
+        if(session&&dict&&!dictOn){waitingPress=true;setState('IDLE','Your turn: press the heart to answer.');}
+        else if(session){endSessionWith('The microphone is blocked. Allow the microphone for this page (the icon in the address bar), then press the heart again.');CUES.nohear.play();}}};
+    rec.onend=()=>{ rec=null; if(session&&['LISTENING','THINKING','SPEAKING'].includes(state)&&srOK&&!dictOn)startRec(); };
+    rec.start();
+  }catch(e){rec=null;log('Browser speech failed: '+e.message);}
+}
+function stopRec(){ if(rec){const r=rec;rec=null;r.onend=null;try{r.abort()}catch(e){}} }
+function finishTurn(){
+  if(state!=='LISTENING'||!session)return;
+  clearTimeout(silenceT);clearTimeout(idleT);
+  const text=(heard+' '+partial).trim(); heard='';partial='';
+  // the mic stays on while Rama thinks and talks, but only listens for "stop" (echo of Rama's voice is ignored)
+  if(!text){listenAgain();return;}
+  result('heard','"'+text.slice(0,60)+'"',true);
+  think(text);
+}
+function noVoice(){
+  CUES.nohear.play();
+  setState('IDLE',"This browser cannot listen to speech. Please use Chrome or Edge, or Safari on an iPhone, iPad or Mac.");
+  addTurn('sys','','Voice input is not supported in this browser (for example Firefox). Please try Chrome, Edge or Safari.');
+}
+
+// ---------- THINK: real AI ----------
+const PROMPT=`You are Rama, the voice of Talking Hearts: a screen-free companion for an older person with poor eyesight.
+Your reply will be read aloud, then they will answer by voice, so keep the conversation flowing naturally.
+Rules: warm, patient, simple words. 1 to 3 short sentences, under 50 words. No lists, no markdown, no emojis, no web links.
+You may chat, tell short stories, explain things simply, or teach a little about any topic they like (poetry, the moon, gardens, cricket, astrology as fun). Say when you are not sure.
+Never use the words "stop", "quiet" or "enough", or the same words in other languages (they are voice commands): say "end", "finish" or "that's all" instead.
+You are an AI, never pretend to be a person. If they mention danger, a fall, pain or an emergency, tell them calmly to press the red SOS button or call emergency services.`;
+// ============================================================
+//  LANGUAGES: Rama chats, teaches and runs the quiz in each of these.
+//  sr = speech-recognition code, ai = how the AI is told to reply.
+// ============================================================
+const LANGS={
+ en:{sr:'en-GB',ai:'English'},
+ hi:{sr:'hi-IN',ai:'simple Hindi (Devanagari script)'},
+ ms:{sr:'ms-MY',ai:'simple Malay (Bahasa Melayu)'},
+ id:{sr:'id-ID',ai:'simple Indonesian (Bahasa Indonesia)'},
+ fr:{sr:'fr-FR',ai:'simple French'},
+ es:{sr:'es-ES',ai:'simple Spanish'},
+ zh:{sr:'zh-CN',ai:'simple Mandarin Chinese (simplified characters)'},
+ ja:{sr:'ja-JP',ai:'simple, polite Japanese'},
+ ar:{sr:'ar-AE',ai:'simple Modern Standard Arabic'}};
+const L10N={
+ en:{intro:"Let's learn something new together. Learning keeps the mind busy and bright. What would you like to learn about today? It could be history, places, famous people, poetry, astrology, or world events.",
+  newTopic:'Of course. What would you like to learn about next?',quizOffer:'Would you like a little quiz of five questions about what we have talked about?',
+  noQuiz:"Sorry, I couldn't make the quiz just now. Shall we keep learning instead?",quizIntro:"Here's your quiz. Five questions, and there's no rush. ",
+  question:(n,t)=>'Question '+n+' of '+t+'.',option:'Option',right:['Well done, that is right!','Yes, that is correct!','Lovely, you got it!'],
+  answerIs:x=>'The answer is '+x+'.',goodTry:(L,x)=>'Good try. The answer is option '+L+': '+x+'.',noProblem:(L,x)=>'No problem at all. The answer is option '+L+': '+x+'.',
+  unclear:"Sorry, I didn't catch that.",last:(s,n)=>'That was the last question. You got '+s+' out of '+n+'.',
+  praise:['Brilliant, full marks!','Excellent work!','Good job, your memory is working hard.','Well done for trying. Every question keeps the mind busy, and practice makes it easier.'],
+  after:'Would you like to learn more about this, or choose a new topic? You can also finish for today.',
+  hello:"Hello. I'm Rama. Take your time. I'm right here whenever you'd like to talk.",vol:v=>v===0?'Volume off':'Volume '+v+' percent'},
+ hi:{intro:'चलिए आज कुछ नया सीखते हैं। नई चीज़ें सीखने से दिमाग़ तेज़ रहता है। आप किस बारे में सीखना चाहेंगे? इतिहास, जगहें, मशहूर लोग, कविता, ज्योतिष, या दुनिया की ख़बरें?',
+  newTopic:'ज़रूर। अब आप किस बारे में सीखना चाहेंगे?',quizOffer:'क्या आप पाँच सवालों की एक छोटी सी क्विज़ खेलना चाहेंगे?',
+  noQuiz:'माफ़ कीजिए, अभी क्विज़ नहीं बन पाई। क्या हम सीखना जारी रखें?',quizIntro:'यह रही आपकी क्विज़। पाँच सवाल, कोई जल्दी नहीं। ',
+  question:(n,t)=>'प्रश्न '+n+', कुल '+t+' में से।',option:'विकल्प',right:['शाबाश, बिल्कुल सही!','हाँ, यह सही है!','बहुत अच्छे, आपने सही बताया!'],
+  answerIs:x=>'सही उत्तर है '+x+'।',goodTry:(L,x)=>'अच्छी कोशिश। सही उत्तर है विकल्प '+L+': '+x+'।',noProblem:(L,x)=>'कोई बात नहीं। सही उत्तर है विकल्प '+L+': '+x+'।',
+  unclear:'माफ़ कीजिए, मैं समझ नहीं पाई।',last:(s,n)=>'यह आख़िरी सवाल था। आपके '+n+' में से '+s+' सही हुए।',
+  praise:['शानदार, पूरे नंबर!','बहुत बढ़िया!','अच्छा किया, आपकी याददाश्त मेहनत कर रही है।','कोशिश करने के लिए शाबाश। हर सवाल दिमाग़ को चुस्त रखता है।'],
+  after:'क्या आप इस बारे में और सीखना चाहेंगे, या कोई नया विषय चुनेंगे? आप आज के लिए यहीं ख़त्म भी कर सकते हैं।',
+  hello:'नमस्ते। मैं रमा हूँ। आराम से बात करते हैं।',vol:v=>v===0?'आवाज़ बंद':'आवाज़ '+v+' प्रतिशत'},
+ ms:{intro:'Mari kita belajar sesuatu yang baru bersama-sama. Belajar membuatkan fikiran kekal cergas. Apa yang anda mahu pelajari hari ini? Contohnya sejarah, tempat, orang terkenal, puisi, astrologi, atau peristiwa dunia.',
+  newTopic:'Baiklah. Apa yang anda mahu pelajari seterusnya?',quizOffer:'Mahukah anda cuba kuiz kecil lima soalan tentang apa yang kita bualkan tadi?',
+  noQuiz:'Maaf, saya tidak dapat menyediakan kuiz sekarang. Mahukah kita terus belajar?',quizIntro:'Ini kuiz anda. Lima soalan, tak perlu tergesa-gesa. ',
+  question:(n,t)=>'Soalan '+n+' daripada '+t+'.',option:'Pilihan',right:['Syabas, betul!','Ya, itu betul!','Bagus, anda betul!'],
+  answerIs:x=>'Jawapannya ialah '+x+'.',goodTry:(L,x)=>'Cubaan yang baik. Jawapannya ialah pilihan '+L+': '+x+'.',noProblem:(L,x)=>'Tidak mengapa. Jawapannya ialah pilihan '+L+': '+x+'.',
+  unclear:'Maaf, saya tidak dapat menangkapnya.',last:(s,n)=>'Itu soalan terakhir. Anda dapat '+s+' daripada '+n+'.',
+  praise:['Hebat, markah penuh!','Kerja yang sangat baik!','Bagus, ingatan anda bekerja keras.','Syabas kerana mencuba. Setiap soalan memastikan fikiran aktif, dan latihan menjadikannya lebih mudah.'],
+  after:'Mahukah anda belajar lebih lanjut tentang ini, atau pilih topik baru? Kita juga boleh habiskan untuk hari ini.',
+  hello:'Helo. Saya Rama. Ambil masa anda. Saya sentiasa di sini bila anda mahu berbual.',vol:v=>v===0?'Suara dimatikan':'Kelantangan '+v+' peratus'},
+ id:{intro:'Ayo kita belajar sesuatu yang baru bersama. Belajar membuat pikiran tetap segar. Apa yang ingin Anda pelajari hari ini? Misalnya sejarah, tempat, tokoh terkenal, puisi, astrologi, atau peristiwa dunia.',
+  newTopic:'Tentu. Apa yang ingin Anda pelajari selanjutnya?',quizOffer:'Apakah Anda mau kuis kecil berisi lima pertanyaan tentang yang sudah kita bicarakan?',
+  noQuiz:'Maaf, saya belum bisa membuat kuisnya sekarang. Bagaimana kalau kita lanjut belajar?',quizIntro:'Ini kuis Anda. Lima pertanyaan, tidak perlu terburu-buru. ',
+  question:(n,t)=>'Pertanyaan '+n+' dari '+t+'.',option:'Pilihan',right:['Hebat, benar sekali!','Ya, itu benar!','Bagus, Anda benar!'],
+  answerIs:x=>'Jawabannya adalah '+x+'.',goodTry:(L,x)=>'Usaha yang bagus. Jawabannya adalah pilihan '+L+': '+x+'.',noProblem:(L,x)=>'Tidak apa-apa. Jawabannya adalah pilihan '+L+': '+x+'.',
+  unclear:'Maaf, saya kurang menangkapnya.',last:(s,n)=>'Itu pertanyaan terakhir. Anda menjawab benar '+s+' dari '+n+'.',
+  praise:['Luar biasa, nilai sempurna!','Kerja yang sangat bagus!','Bagus, ingatan Anda bekerja keras.','Terima kasih sudah mencoba. Setiap pertanyaan membuat pikiran tetap aktif, dan latihan membuatnya lebih mudah.'],
+  after:'Apakah Anda ingin belajar lebih banyak tentang ini, atau memilih topik baru? Kita juga bisa selesai untuk hari ini.',
+  hello:'Halo. Saya Rama. Santai saja. Saya selalu di sini kapan pun Anda ingin mengobrol.',vol:v=>v===0?'Suara mati':'Volume '+v+' persen'},
+ fr:{intro:"Apprenons quelque chose de nouveau ensemble. Apprendre garde l'esprit vif. Qu'aimeriez-vous apprendre aujourd'hui ? Par exemple l'histoire, des lieux, des personnes célèbres, la poésie, l'astrologie ou l'actualité du monde.",
+  newTopic:"Bien sûr. Qu'aimeriez-vous apprendre maintenant ?",quizOffer:'Aimeriez-vous un petit quiz de cinq questions sur ce dont nous avons parlé ?',
+  noQuiz:"Désolée, je n'ai pas pu préparer le quiz pour l'instant. Voulez-vous continuer à apprendre ?",quizIntro:'Voici votre quiz. Cinq questions, et rien ne presse. ',
+  question:(n,t)=>'Question '+n+' sur '+t+'.',option:'Option',right:["Bravo, c'est juste !","Oui, c'est correct !",'Très bien, vous avez trouvé !'],
+  answerIs:x=>'La réponse est '+x+'.',goodTry:(L,x)=>"Bien essayé. La réponse est l'option "+L+' : '+x+'.',noProblem:(L,x)=>"Pas de souci. La réponse est l'option "+L+' : '+x+'.',
+  unclear:"Pardon, je n'ai pas bien compris.",last:(s,n)=>"C'était la dernière question. Vous avez "+s+' sur '+n+'.',
+  praise:['Magnifique, sans faute !','Excellent travail !','Bon travail, votre mémoire travaille bien.',"Bravo d'avoir essayé. Chaque question garde l'esprit actif, et avec la pratique c'est plus facile."],
+  after:"Voulez-vous en apprendre davantage sur ce sujet, ou choisir un nouveau sujet ? Nous pouvons aussi finir pour aujourd'hui.",
+  hello:'Bonjour. Je suis Rama. Prenez votre temps. Je suis là quand vous voulez parler.',vol:v=>v===0?'Son coupé':'Volume '+v+' pour cent'},
+ es:{intro:'Aprendamos algo nuevo juntos. Aprender mantiene la mente despierta. ¿Qué le gustaría aprender hoy? Por ejemplo historia, lugares, personas famosas, poesía, astrología o noticias del mundo.',
+  newTopic:'Claro. ¿Qué le gustaría aprender ahora?',quizOffer:'¿Le gustaría un pequeño cuestionario de cinco preguntas sobre lo que hemos hablado?',
+  noQuiz:'Lo siento, no pude preparar el cuestionario ahora. ¿Seguimos aprendiendo?',quizIntro:'Aquí está su cuestionario. Cinco preguntas, y sin prisa. ',
+  question:(n,t)=>'Pregunta '+n+' de '+t+'.',option:'Opción',right:['¡Muy bien, es correcto!','¡Sí, así es!','¡Estupendo, lo ha acertado!'],
+  answerIs:x=>'La respuesta es '+x+'.',goodTry:(L,x)=>'Buen intento. La respuesta es la opción '+L+': '+x+'.',noProblem:(L,x)=>'No pasa nada. La respuesta es la opción '+L+': '+x+'.',
+  unclear:'Perdone, no le he entendido bien.',last:(s,n)=>'Esa fue la última pregunta. Ha acertado '+s+' de '+n+'.',
+  praise:['¡Excelente, todas bien!','¡Muy buen trabajo!','Buen trabajo, su memoria está trabajando duro.','Muy bien por intentarlo. Cada pregunta mantiene la mente activa, y con práctica es más fácil.'],
+  after:'¿Quiere aprender más sobre esto o elegir un tema nuevo? También podemos terminar por hoy.',
+  hello:'Hola. Soy Rama. Tómese su tiempo. Estoy aquí cuando quiera conversar.',vol:v=>v===0?'Sonido apagado':'Volumen '+v+' por ciento'},
+ zh:{intro:'我们一起来学点新东西吧。学习能让头脑保持灵活。您今天想了解什么？比如历史、地方、名人、诗歌、星座，或者世界大事。',
+  newTopic:'好的。接下来您想学什么呢？',quizOffer:'要不要做一个五道题的小测验，看看我们刚才聊过的内容？',
+  noQuiz:'抱歉，现在没能出好测验。我们继续学习好吗？',quizIntro:'这是您的小测验。一共五道题，不用着急。',
+  question:(n,t)=>'第'+n+'题，共'+t+'题。',option:'选项',right:['太棒了，答对了！','对，完全正确！','很好，您答对了！'],
+  answerIs:x=>'答案是'+x+'。',goodTry:(L,x)=>'很好的尝试。答案是选项'+L+'：'+x+'。',noProblem:(L,x)=>'没关系。答案是选项'+L+'：'+x+'。',
+  unclear:'抱歉，我没有听清楚。',last:(s,n)=>'这是最后一道题。您答对了'+n+'道题中的'+s+'道。',
+  praise:['太棒了，全部答对！','非常出色！','很好，您的记忆力在努力工作。','谢谢您的尝试。每一道题都让头脑更活跃，多练习会越来越容易。'],
+  after:'您想继续了解这个话题，还是换一个新话题？我们也可以今天就到这里。',
+  hello:'您好，我是Rama。慢慢来，您想聊天的时候我一直都在。',vol:v=>v===0?'声音已关闭':'音量百分之'+v},
+ ja:{intro:'一緒に新しいことを学びましょう。学ぶことは頭を元気に保ちます。今日は何について知りたいですか？たとえば歴史、場所、有名な人、詩、星占い、世界のできごとなどです。',
+  newTopic:'もちろんです。次は何について学びたいですか？',quizOffer:'今お話しした内容について、五問の小さなクイズをしてみませんか？',
+  noQuiz:'すみません、今はクイズを作れませんでした。このまま学び続けましょうか？',quizIntro:'クイズの時間です。全部で五問、ゆっくりで大丈夫です。',
+  question:(n,t)=>'問題'+n+'、全'+t+'問。',option:'選択肢',right:['よくできました、正解です！','はい、その通りです！','すばらしい、正解です！'],
+  answerIs:x=>'答えは'+x+'です。',goodTry:(L,x)=>'惜しかったですね。答えは選択肢'+L+'、'+x+'です。',noProblem:(L,x)=>'大丈夫ですよ。答えは選択肢'+L+'、'+x+'です。',
+  unclear:'すみません、よく聞き取れませんでした。',last:(s,n)=>'これが最後の問題でした。'+n+'問中'+s+'問正解です。',
+  praise:['すばらしい、満点です！','とてもよくできました！','いいですね、記憶力がしっかり働いています。','挑戦してくれてありがとう。どの問題も頭の体操になります。練習すればもっと楽になりますよ。'],
+  after:'このテーマをもっと学びますか、それとも新しいテーマにしますか？今日はここで終わりにしてもいいですよ。',
+  hello:'こんにちは、ラマです。ゆっくりで大丈夫です。お話ししたいときはいつでもここにいます。',vol:v=>v===0?'音を消しました':'音量'+v+'パーセント'},
+ ar:{intro:'هيا نتعلم شيئًا جديدًا معًا. التعلم يُبقي العقل نشيطًا. ماذا تحب أن تتعلم اليوم؟ مثل التاريخ أو الأماكن أو المشاهير أو الشعر أو الأبراج أو أحداث العالم.',
+  newTopic:'بالتأكيد. ماذا تحب أن تتعلم بعد ذلك؟',quizOffer:'هل تحب اختبارًا صغيرًا من خمسة أسئلة عمّا تحدثنا عنه؟',
+  noQuiz:'عذرًا، لم أستطع إعداد الاختبار الآن. هل نواصل التعلم؟',quizIntro:'هذا اختبارك. خمسة أسئلة، ولا داعي للعجلة. ',
+  question:(n,t)=>'السؤال '+n+' من '+t+'.',option:'الخيار',right:['أحسنت، إجابة صحيحة!','نعم، هذا صحيح!','رائع، أصبت!'],
+  answerIs:x=>'الإجابة هي '+x+'.',goodTry:(L,x)=>'محاولة جيدة. الإجابة هي الخيار '+L+': '+x+'.',noProblem:(L,x)=>'لا بأس أبدًا. الإجابة هي الخيار '+L+': '+x+'.',
+  unclear:'عذرًا، لم أفهم جيدًا.',last:(s,n)=>'كان هذا السؤال الأخير. حصلت على '+s+' من '+n+'.',
+  praise:['رائع، العلامة الكاملة!','عمل ممتاز!','أحسنت، ذاكرتك تعمل بجد.','شكرًا لمحاولتك. كل سؤال يُبقي العقل نشيطًا، ومع التمرين يصبح الأمر أسهل.'],
+  after:'هل تحب أن تتعلم المزيد عن هذا، أم تختار موضوعًا جديدًا؟ يمكننا أيضًا أن ننهي لليوم.',
+  hello:'مرحبًا، أنا راما. خذ وقتك. أنا هنا متى أردت الحديث.',vol:v=>v===0?'الصوت مغلق':'مستوى الصوت '+v+' بالمئة'}};
+const curLang=()=>LANGS[$('lang').value]?$('lang').value:'en';
+const T=()=>L10N[curLang()];
+const srLang=()=>LANGS[curLang()].sr;
+function langRule(){return '\nReply in '+LANGS[curLang()].ai+'.';}
+async function think(text){
+  addTurn('you','You',text);
+  history.push({role:'user',content:text});
+  setState('THINKING','Rama is thinking…');
+  startTicks();
+  const my=++run; ctrl=new AbortController(); const tStart=performance.now();
+  if(mode==='learn'){learnTurn(text,my);return;}
+  if(SING_RE.test(text)){singSong(text,my);return;}
+  let reply, isLive=false;
+  try{
+    if(sample){
+      const msgs=history.slice(-10); if(msgs[0].role!=='user')msgs.shift();
+      const first={role:'user',content:PROMPT+langRule()+'\n\nThe person says: '+msgs[0].content};
+      const r=await sample([first,...msgs.slice(1)],{signal:ctrl.signal,modelTier:'quick',cache:false});
+      reply=(r.text||'').trim(); isLive=!!reply;
+    }
+  }catch(e){
+    if(my!==run)return;
+    log('AI error: '+(e.code||e.message)); if(e.code==='not_granted'){sample=null;engines();}
+    if(e.code==='rate_limited')reply='I need a little rest. Please try again in a moment.';
+  }
+  if(my!==run||state!=='THINKING')return;
+  stopTicks();
+  if(!reply)reply=scripted(text);
+  const secs=((performance.now()-tStart)/1000).toFixed(1);
+  log((isLive?'AI reply':'Scripted reply')+' in '+secs+'s');
+  result('ai',isLive?'Live AI reply in '+secs+' s':'Scripted reply (AI not available)',isLive);
+  history.push({role:'assistant',content:reply});
+  speakReply(reply,my);
+}
+function scripted(t){t=t.toLowerCase();
+  if(/help|fall|fell|pain|emergency/.test(t))return 'If you need help, please press the red SOS button now, or call emergency services.';
+  if(/lonely|sad|alone/.test(t))return "I'm sorry you feel that way. I'm here with you. Shall we talk for a while?";
+  if(/hello|hi|morning/.test(t))return "Hello! It's lovely to hear from you. How are you today?";
+  return "I cannot reach my thinking brain right now, so I can only give simple answers. Please try again a little later.";}
+
+// ---------- SING: AI writes an original song, Rama sings it over chords ----------
+const SING_RE=/\b(sing|song|songs|lullaby|melody|hum)\b|गाना|गाने|गीत|गाओ|गाइए/i;
+const SONG_PROMPT=`You are Rama from Talking Hearts, singing to an older person.
+Write a brand-new ORIGINAL short song for their request. Never use lyrics from an existing song. If they ask for a famous song, write an original one with a similar mood instead.
+4 to 6 lines. Each line 4 to 7 simple, gentle words. Rhyme the lines in pairs. Warm and kind. Never use the words "stop", "quiet" or "enough".
+Return JSON only: {"title": "short title", "lines": ["line 1", "line 2", ...]}`;
+const FALLBACK_SONG={title:'Tea in the Garden',lines:['The kettle sings a happy tune','The roses wave beneath the moon','We sit together, you and me','With gentle words and cups of tea']};
+const ROOT=196;                                     // G3: a low, calm key
+const hz=n=>ROOT*Math.pow(2,n/12);
+const PROG=[[0,4,7],[7,11,14],[9,12,16],[5,9,12]];   // I – V – vi – IV, the most familiar progression
+const MEL=[[12,16,19,16,14,12,16],[14,19,23,19,17,14,11],[12,16,21,19,16,14,12],[12,17,21,19,17,16,14]]; // chord tones = harmony
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function pad(chord){                                // soft held chord under each line
+  const a=audio(); if(!a)return ()=>{};
+  const g=a.createGain(); g.gain.setValueAtTime(0,a.currentTime); g.gain.linearRampToValueAtTime(Math.max(gainNow()*.25,0.0001),a.currentTime+.4);
+  g.connect(a.destination);
+  const os=chord.map(n=>{const o=a.createOscillator();o.type='triangle';o.frequency.value=hz(n-12);o.connect(g);o.start();live.push(o);return o;});
+  return ()=>{const t=a.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+.5);
+    os.forEach(o=>{try{o.stop(t+.55)}catch(e){}});};
+}
+function singVoice(){const pv=pickVoice();return (pv&&!pv.claude)?pv:(voices[0]||null);}
+function singWord(word,note){
+  return new Promise(res=>{
+    tone(hz(note),.45,0,'sine',.55);               // melody note played with the word
+    if(!('speechSynthesis' in window)){setTimeout(res,520);return;}
+    const u=new SpeechSynthesisUtterance(word); const v=singVoice(); if(v){u.voice=v;u.lang=v.lang;}
+    u.pitch=Math.min(2,Math.max(.1,.55+(note-11)*.08)); u.rate=.85; u.volume=vol/100;
+    const t=setTimeout(res,2500); u.onend=u.onerror=()=>{clearTimeout(t);res();};
+    speechSynthesis.speak(u);
+  });
+}
+async function perform(lines,my){
+  for(let i=0;i<lines.length;i++){
+    if(my!==run)return false;
+    const stopPad=pad(PROG[i%4]);
+    const words=lines[i].split(/\s+/).filter(Boolean);
+    for(let j=0;j<words.length;j++){ if(my!==run){stopPad();return false;} await singWord(words[j],MEL[i%4][j%7]); }
+    await sleep(250); stopPad(); await sleep(150);
+  }
+  if(my===run){tone(hz(12),.9,0,'sine',.4);tone(hz(16),.9,0,'sine',.3);tone(hz(19),.9,0,'sine',.3);} // final chord
+  return my===run;
+}
+async function singSong(text,my){
+  let song=null;
+  try{ if(sample)song=await sample.json([{role:'user',content:SONG_PROMPT+langRule()+'\nTheir request: '+text}],{signal:ctrl.signal,modelTier:'quick',cache:false}); }
+  catch(e){ if(my!==run)return; log('AI song error: '+(e.code||e.message)); }
+  if(my!==run||state!=='THINKING')return;
+  stopTicks();
+  const live=!!(song&&Array.isArray(song.lines)&&song.lines.length);
+  if(!live)song=FALLBACK_SONG;
+  const lines=song.lines.slice(0,6).map(l=>String(l).slice(0,80));
+  const title=String(song.title||'A little song').slice(0,60);
+  log((live?'AI wrote song':'Scripted song')+': '+title);
+  result('ai',live?'AI wrote an original song: "'+title+'"':'Scripted song (AI not available)',live);
+  history.push({role:'assistant',content:'(I sang an original song called '+title+': '+lines.join(' / ')+')'});
+  lastReply=lines.join(' ');
+  // the mic stays on while Rama sings, listening only for "stop"
+  if(my!==run)return;
+  setState('SPEAKING','Rama is singing. Say "stop" or press STOP to end.');
+  addTurn('rama','Rama ♪',title+'\n'+lines.join('\n'));
+  CUES.speak.play(); await sleep(500);
+  const ok=await perform(lines,my);
+  if(my!==run||state!=='SPEAKING')return;
+  result('spoken','Song sung with melody and chords',ok);
+  if(session){ if(dict&&!dictOn&&!(SR&&srOK)){ listenAgain(); } else listenAgain(); }
+  else {CUES.ready.play();setState('IDLE','Press the heart to talk.');}
+}
+function demoSing(){
+  audio(); if(state!=='IDLE'||session)return;
+  const my=++run; ctrl=new AbortController();
+  addTurn('you','You','Sing me a happy song.');
+  setState('THINKING','Rama is writing a song…'); startTicks();
+  singSong('Sing me a short happy song about a sunny morning.',my);
+}
+
+// ============================================================
+//  LEARN: lessons on ANY topic + a 5-question quiz
+//  Learning something new keeps the mind active. Rama teaches in small
+//  spoken pieces, keeps the person talking, then offers a gentle quiz.
+//  Right or wrong, every answer gets the correct answer and a short reason.
+// ============================================================
+let mode='chat';
+const learn={};
+function resetLearn(){Object.assign(learn,{topic:'',hist:[],notes:[],chunks:0,awaiting:'topic',quiz:null,qi:0,score:0,results:[],unclear:0,offered:false,offline:false});}
+resetLearn();
+const LEARN_PROMPTS={
+ lesson:`You are Rama from Talking Hearts, a warm, patient teacher for an older person with poor eyesight. Learning new things keeps the mind active, so make it fun and interactive.
+Teach the topic they chose in small spoken pieces. Each reply: 3 or 4 short sentences, under 70 words, simple words, ONE interesting fact or story at a time, then end with ONE easy question to keep them talking.
+Build on what they say and never repeat a fact you already gave. Topics can be anything: history, geography, famous people, poetry, music, nature, science, astrology, past and present world events.
+Accuracy: only teach well-established facts and say when you are not sure. Politics, wars and world affairs: balanced and neutral, no personal opinions, and mention that recent events may have changed. Astrology is a cultural tradition, not science: say so gently. Famous people: public achievements only, no gossip. Health: general information only, suggest asking their doctor.
+If they don't know what to learn, suggest two gentle topics. No lists, no markdown, no emojis. Never use the words "stop", "quiet" or "enough".`,
+ quiz:`You write a short spoken quiz for an older learner, based ONLY on the lesson notes given.
+Write exactly 5 multiple-choice questions about facts that were actually taught. Each question under 15 words. Exactly 3 options, each 1 to 5 words, clearly different. "answer" is the index (0, 1 or 2) of the correct option; mix the positions. "why" is one short, friendly sentence explaining the correct answer.
+Never use the words "stop", "quiet" or "enough".
+Return JSON only: {"questions":[{"q":"...","options":["...","...","..."],"answer":0,"why":"..."}]}`
+};
+// Offline lesson, used when the AI can't be reached (so LEARN always works in a demo).
+const MOON={
+ chunks:["I can't reach my thinking brain right now, so let me teach you about the Moon instead. The Moon is about 384,000 kilometres away. It has no light of its own. It shines because sunlight bounces off it. Have you ever watched a full moon rise?",
+  "In July 1969, Neil Armstrong became the first person to walk on the Moon, on the Apollo 11 mission. Millions of people watched on television. Do you remember hearing about it?",
+  "The Moon also moves our oceans. Its pull creates the tides, so the sea rises and falls about twice a day. Isn't it amazing that something so far away moves the sea?"],
+ quiz:[{q:'Why does the Moon shine?',options:['It makes its own light','Sunlight bounces off it','It is on fire'],answer:1,why:'The Moon has no light of its own. It reflects sunlight.'},
+  {q:'Who was the first person to walk on the Moon?',options:['Neil Armstrong','Yuri Gagarin','Christopher Columbus'],answer:0,why:'Neil Armstrong stepped onto the Moon first, on Apollo 11.'},
+  {q:'In which year did people first land on the Moon?',options:['1959','1969','1979'],answer:1,why:'Apollo 11 landed in July 1969.'},
+  {q:"What does the Moon's pull create on Earth?",options:['The wind','Rainbows','The tides'],answer:2,why:"The Moon's gravity pulls the oceans, making the tides."},
+  {q:'About how far away is the Moon?',options:['384 kilometres','384 thousand kilometres','384 million kilometres'],answer:1,why:'It is about 384,000 kilometres, roughly 30 Earths lined up.'}]
+};
+const QUIZ_RE=/\b(quiz|test me|question me|ask me questions?)\b|प्रश्नोत्तरी|क्विज़|क्विज|kuiz|kuis|questionnaire|cuestionario|examen|测验|考考我|クイズ|اختبار/i;
+const YES_RE=/\b(yes|yeah|yep|ok|okay|sure|go on|go ahead|ready|why not|please|alright|oui|ya|boleh|baik|baiklah|claro|vale)\b|हाँ|हां|ठीक|d'accord|sí|好|是的|可以|はい|お願い|نعم|أجل|حسنا/i;
+const NEWTOPIC_RE=/\b(new topic|another topic|different topic|something else|change (the )?topic|next topic|autre sujet|nouveau sujet|otro tema|tema nuevo|topik lain|topik baru)\b|नया विषय|换个话题|新话题|別の話題|新しいテーマ|موضوع آخر|موضوع جديد/i;
+const MORE_RE=/\b(more|continue|carry on|keep going|tell me more|encore|davantage|lagi)\b|और|más|继续|更多|もっと|続けて|المزيد/i;
+const isHi=()=>curLang()==='hi';
+async function askAI(kind,msgs,signal){
+  if(WORKER_URL)return callWorker(kind,msgs,signal);         // the server adds the instructions
+  throw {code:'no_ai',message:'AI not connected'};
+}
+function onLearn(){
+  audio();
+  if(state==='SOS')return;
+  try{ if(typeof speechUnlocked!=='undefined'&&!speechUnlocked&&'speechSynthesis' in window){speechUnlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);} }catch(e){}
+  if(!session){ if(!startSession(true))return; }
+  else { cutVoice(); clearTimeout(silenceT); clearTimeout(idleT); stopTicks(); }
+  mode='learn'; $('eMode').textContent='Learning'; $('learnBtn').classList.add('on');
+  resetLearn(); renderQuiz();
+  const my=++run;
+  addTurn('sys','','Learning started. Say a topic. Say "quiz me" any time, or "stop" to finish.');
+  result('learn','LEARN started a lesson session',true);
+  log('LEARN pressed');
+  const intro=T().intro;
+  setTimeout(()=>{ if(my!==run||!session)return; speakReply(intro,my,'learn'); },350);
+}
+function offlineChunk(){
+  if(!learn.offline){learn.offline=true;learn.topic='The Moon (offline lesson)';}
+  return MOON.chunks[Math.min(learn.chunks,MOON.chunks.length-1)];
+}
+async function learnTurn(text,my){
+  const t=text.toLowerCase();
+  const done=(say,cue)=>{ if(my!==run||state!=='THINKING')return; stopTicks(); renderQuiz(); speakReply(say,my,cue); };
+  if(learn.awaiting==='answer'){ const r=handleAnswer(text); return done(r.say,r.cue); }
+  if(QUIZ_RE.test(t)&&learn.notes.length)return startQuiz(my);
+  if(NEWTOPIC_RE.test(t)){ learn.awaiting='topic'; return done(T().newTopic); }
+  if(learn.awaiting==='quizOffer'){
+    if(YES_RE.test(t))return startQuiz(my);
+    learn.awaiting='lesson';
+  } else if(learn.awaiting==='afterQuiz'){
+    if(MORE_RE.test(t)||YES_RE.test(t)){ learn.awaiting='lesson'; learn.offered=false; learn.chunks=0; learn.quiz=null; text='Please teach me something new about '+learn.topic; }
+    else learn.awaiting='topic';                    // anything else is taken as a new topic
+  }
+  if(learn.awaiting==='topic'){
+    Object.assign(learn,{topic:text.slice(0,80),hist:[],notes:[],chunks:0,offered:false,quiz:null,offline:false,awaiting:'lesson'});
+    learn.hist.push({role:'user',content:"I'd like to learn about: "+text});
+    log('Topic: '+learn.topic); result('topic','Topic: "'+learn.topic.slice(0,40)+'"',true);
+  } else learn.hist.push({role:'user',content:text});
+  let chunk=null, isLive=false;
+  if(!learn.offline){
+    try{ const r=await askAI('lesson',learn.hist.slice(-10),ctrl.signal); chunk=String(r.text||'').trim(); isLive=!!chunk; }
+    catch(e){ if(my!==run)return; log('AI lesson error: '+(e.code||e.message)); }
+  }
+  if(my!==run||state!=='THINKING')return;
+  if(!chunk)chunk=offlineChunk();
+  learn.hist.push({role:'assistant',content:chunk}); learn.notes.push(chunk); learn.chunks++;
+  result('lesson',(isLive?'AI taught ':'Offline lesson, ')+learn.chunks+' part(s), each ending with a question',true);
+  if(learn.chunks>=3&&!learn.offered){
+    learn.offered=true; learn.awaiting='quizOffer';
+    chunk+=' '+T().quizOffer;
+  }
+  done(chunk);
+}
+function validQuiz(r){
+  const qs=(r&&Array.isArray(r.questions)?r.questions:[]).filter(q=>q&&typeof q.q==='string'&&Array.isArray(q.options)&&q.options.length===3
+    &&q.options.every(o=>typeof o==='string'&&o.trim())&&[0,1,2].includes(+q.answer)&&typeof q.why==='string')
+    .map(q=>({q:q.q.slice(0,160),options:q.options.map(o=>o.slice(0,60)),answer:+q.answer,why:q.why.slice(0,220)}));
+  return qs.length>=5?qs.slice(0,5):null;
+}
+async function startQuiz(my){
+  learn.awaiting='answer';
+  let qs=null;
+  if(learn.offline)qs=MOON.quiz;
+  else{
+    try{ qs=validQuiz(await askAI('quiz',[{role:'user',content:'Topic: '+learn.topic+'\nLesson notes: '+learn.notes.join(' ').slice(-2500)}],ctrl.signal)); }
+    catch(e){ if(my!==run)return; log('AI quiz error: '+(e.code||e.message)); }
+  }
+  if(my!==run||state!=='THINKING')return;
+  stopTicks();
+  if(!qs){ learn.awaiting='lesson'; renderQuiz();
+    return speakReply(T().noQuiz,my); }
+  Object.assign(learn,{quiz:qs,qi:0,score:0,results:[],unclear:0});
+  log('Quiz ready: '+qs.length+' questions'+(learn.offline?' (offline)':''));
+  result('quiz',qs.length+' questions with 3 choices'+(learn.offline?' (offline pack)':' made from the lesson'),qs.length===5);
+  renderQuiz();
+  speakReply(T().quizIntro+askText(),my,'learn');
+}
+function optionsText(q){const o=T().option, end=/^(zh|ja)$/.test(curLang())?'。':'.';return o+' A: '+q.options[0]+end+' '+o+' B: '+q.options[1]+end+' '+o+' C: '+q.options[2]+end;}
+function askText(){const q=learn.quiz[learn.qi];return T().question(learn.qi+1,learn.quiz.length)+' '+q.q+' '+optionsText(q);}
+function gradeAnswer(text,q){
+  const clean=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
+  const s=clean(text), words=s.split(' ').filter(Boolean);
+  if(!s)return {kind:'unclear'};
+  if(/\b(repeat|again|pardon|say that again)\b|फिर से|दोबारा|répète|répétez|encore une fois|repite|repita|otra vez|ulang|sekali lagi|再说|重复|もう一度|繰り返|كرر|أعد/.test(s))return {kind:'repeat'};
+  if(/\b(don ?t know|do not know|no idea|not sure|skip|pass|give up)\b|पता नहीं|मालूम नहीं|je ne sais pas|sais pas|no sé|no lo sé|tak tahu|tidak tahu|nggak tahu|不知道|わからない|分からない|わかりません|لا أعرف|لا أدري/.test(s))return {kind:'idk'};
+  // 1. match the words of an option ("Neil Armstrong", "1969")
+  let best=-1,key=0,tie=false;
+  q.options.forEach((o,i)=>{ const ow=clean(o).split(' ').filter(w=>w.length>2||/\d/.test(w));
+    const m=ow.filter(w=>words.includes(w)).length, r=m/Math.max(1,ow.length), k=m?r*10+m:0;
+    if(k>key){key=k;best=i;tie=false;} else if(k&&k===key)tie=true; });
+  if(best>=0&&!tie&&key>=5)return {kind:'answer',i:best};
+  // 1b. the answer said inside a sentence (also Chinese and Japanese, which have no spaces)
+  const flat=s.replace(/ /g,''), inc=q.options.map((o,i)=>{const co=clean(o).replace(/ /g,'');return co.length>=2&&flat.includes(co)?i:-1;}).filter(i=>i>=0);
+  if(inc.length===1)return {kind:'answer',i:inc[0]};
+  // 2. match a letter ("B", "it's C", "the first one")
+  if(words.length<=4){
+    const L=[['a','ay','eh','hey','ey','first','one','1','ए','エー','诶','أ'],['b','bee','be','second','two','2','बी','ビー','比','ب'],['c','see','sea','third','three','3','सी','シー','西','ج']];
+    const c=L.map((x,i)=>words.some(w=>x.includes(w))?i:-1).filter(i=>i>=0);
+    if(c.length===1)return {kind:'answer',i:c[0]};
+    if(c.length>1&&words.includes('a')){const o=c.filter(i=>i!==0);if(o.length===1)return {kind:'answer',i:o[0]};}
+  }
+  if(best>=0&&!tie)return {kind:'answer',i:best};
+  return {kind:'unclear'};
+}
+function praise(sc,n){
+  const P=T().praise;
+  if(sc===n)return P[0];
+  if(sc>=n-1)return P[1];
+  if(sc>=Math.ceil(n/2))return P[2];
+  return P[3];
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function handleAnswer(text){
+  const q=learn.quiz[learn.qi]; let g=gradeAnswer(text,q);
+  if(g.kind==='repeat')return {say:askText()};
+  if(g.kind==='unclear'){ learn.unclear++; if(learn.unclear<2)return {say:T().unclear+' '+optionsText(q)}; g={kind:'idk'}; }
+  learn.unclear=0;
+  const letter='ABC'[q.answer], right=q.options[q.answer], ok=g.kind==='answer'&&g.i===q.answer;
+  let say, cue;
+  if(ok){ learn.score++; cue='correct'; say=pick(T().right)+' '+T().answerIs(right)+' '+q.why;
+    result('qright','Q'+(learn.qi+1)+' right: praised, then "'+q.why.slice(0,40)+'…"',true); }
+  else { cue='tryagain'; say=(g.kind==='answer'?T().goodTry(letter,right):T().noProblem(letter,right))+' '+q.why;
+    result('qwrong','Q'+(learn.qi+1)+(g.kind==='answer'?' wrong':' not answered')+': told "'+right+'" + why',true); }
+  learn.results.push({q:q.q,given:g.kind==='answer'?q.options[g.i]:'(no answer)',right,ok});
+  log('Quiz Q'+(learn.qi+1)+': '+(ok?'right':'not right')+' ('+(g.kind==='answer'?q.options[g.i]:'no answer')+')');
+  learn.qi++;
+  if(learn.qi<learn.quiz.length)say+=' '+askText();
+  else{
+    const n=learn.quiz.length, sc=learn.score;
+    say+=' '+T().last(sc,n)+' '+praise(sc,n)+' '+T().after;
+    learn.awaiting='afterQuiz';
+    result('score','Finished: '+sc+'/'+n+' with encouragement',true);
+    if(sc===n){ cue='celebrate'; log('Full marks: fanfare, applause and confetti'); result('full','All '+n+' right: fanfare + applause + confetti',true); }
+  }
+  renderQuiz();
+  return {say,cue};
+}
+function renderQuiz(){
+  const c=$('quizCard');
+  if(mode!=='learn'&&!learn.quiz){c.hidden=true;return;}
+  c.hidden=false;
+  $('qTopic').textContent='Learning: '+(learn.topic||'choosing a topic');
+  const opts=$('qOpts');
+  if(learn.quiz&&learn.awaiting==='answer'&&learn.qi<learn.quiz.length){
+    const q=learn.quiz[learn.qi];
+    $('qProg').textContent='Question '+(learn.qi+1)+' of '+learn.quiz.length+' · Score '+learn.score;
+    $('qText').textContent=q.q;
+    opts.innerHTML=q.options.map((o,i)=>'<button class="qopt" data-i="'+i+'"><b>'+'ABC'[i]+'</b>'+esc(o)+'</button>').join('');
+    opts.querySelectorAll('.qopt').forEach(b=>b.onclick=()=>tapSay('Option '+'ABC'[+b.dataset.i]));
+  } else if(learn.quiz&&learn.awaiting!=='answer'){
+    $('qProg').textContent='Quiz finished';
+    $('qText').textContent='Score: '+learn.score+' out of '+learn.quiz.length;
+    opts.innerHTML=learn.results.map((r,i)=>'<div class="qres '+(r.ok?'ok':'no')+'">'+(r.ok?'✓ ':'✗ ')+(i+1)+'. '+esc(r.q)+' <span>Answer: '+esc(r.right)+'</span></div>').join('');
+  } else {
+    $('qProg').textContent=learn.chunks?('Lesson part '+learn.chunks+(learn.chunks>=3?' · quiz ready':' · quiz after 3 parts')):'Say what you would like to learn';
+    $('qText').textContent='';
+    opts.innerHTML=learn.notes.length?'<button class="qopt" id="quizNow"><b>?</b>Quiz me now</button>':'';
+    const qn=$('quizNow'); if(qn)qn.onclick=()=>tapSay('Quiz me');
+  }
+}
+// A carer can tap an answer on screen instead of speaking it.
+function tapSay(text){
+  if(!session||state==='SOS'||state==='THINKING')return;
+  audio();
+  if(state==='SPEAKING')cutVoice();
+  clearTimeout(silenceT); clearTimeout(idleT); heard=''; partial=''; $('live').textContent='';
+  think(text);
+}
+
+// ---------- SPEAK, then listen again automatically ----------
+function speakReply(reply,my,cue){
+  lastReply=reply;
+  setState('SPEAKING','Rama is speaking. Say "stop" or press STOP to end, or press the heart to interrupt.');
+  addTurn('rama','Rama',reply);
+  if(cue!=='none')CUES[cue||'speak'].play();
+  const done=ok=>{ if(my!==run||state!=='SPEAKING')return;
+    result('spoken',ok?'Reply spoken aloud':'Shown as text only',ok);
+    if(session)listenAgain(); else {CUES.ready.play();setState('IDLE','Press the heart to talk.');} };
+  setTimeout(()=>{
+    if(my!==run||state!=='SPEAKING')return;   // (waits longer after a full-marks celebration)
+    const pv=pickVoice();
+    if(pv&&pv.claude){ claudeSpeak(reply,pv.claude,my,done); return; }
+    browserSpeak(reply,done);
+  },cue==='celebrate'?3200:350);
+}
+// ---------- calm voice: pick a deep, slow voice ----------
+const CALM=['Google UK English Male','Daniel','Arthur','Aaron','Fred','Alex','Microsoft Guy','Microsoft Ryan','Microsoft David','Microsoft George','Rishi','Google हिन्दी'];
+let voices=[];
+function loadVoices(){
+  const all=('speechSynthesis' in window)?speechSynthesis.getVoices():[];
+  if(!all.length&&!tts)return;
+  const want=curLang();
+  voices=all.filter(v=>v.lang.toLowerCase().startsWith(want));
+  if(!voices.length)voices=all.slice();
+  const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i<0?99:i;};
+  voices.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
+  const keep=$('voice').value;
+  const cl=tts?CLAUDE_V.map(([id,label])=>'<option value="c:'+id+'">'+label+'</option>').join(''):'';
+  $('voice').innerHTML=(cl?'<optgroup label="Most human (Claude voices)">'+cl+'</optgroup>':'')+
+    '<optgroup label="Computer voices">'+voices.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+(i===0?' (calmest)':'')+'</option>').join('')+'</optgroup>';
+  if(keep&&[...$('voice').options].some(o=>o.value===keep))$('voice').value=keep;
+}
+const CLAUDE_V=[['rounded','Rounded: warm and calm (recommended)'],['buttery','Buttery: smooth and friendly'],['airy','Airy: light and gentle'],['glassy','Glassy: clear and bright']];
+function pickVoice(){const val=$('voice').value||'';if(val.startsWith('c:')&&tts)return {claude:val.slice(2)};const v=voices[+val];return v||null;}
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
+function browserSpeak(reply,done){
+  if(!('speechSynthesis' in window)){setTimeout(()=>done(false),Math.min(9000,reply.split(' ').length*380));return;}
+  // Speak one sentence at a time, so turning the volume knob takes effect within a sentence.
+  const parts=(reply.match(/[^.!?।。！？]+[.!?।。！？]*/g)||[reply]).map(x=>x.trim()).filter(Boolean);
+  const my=run; let i=0; speechSynthesis.cancel();
+  const next=()=>{ if(my!==run){return;} if(i>=parts.length){done(true);return;}
+    const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
+    const pv=pickVoice();if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
+    u.rate=+$('pace').value;u.pitch=+$('depth').value;u.volume=vol/100;
+    u.onend=next;u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; done(false);};
+    speechSynthesis.speak(u);};
+  next();
+}
+async function claudeSpeak(text,voice,my,done){
+  // Claude's voice can't play while Claude's microphone is on, so pause the mic first.
+  if(dict&&dictOn){dictOn=false;try{await dict.stop();}catch(e){}}
+  if(my!==undefined&&my!==run)return;
+  tts.speak(text,{voice,rate:Math.max(.7,+$('pace').value),language:curLang()})
+    .then(()=>done&&done(true)).catch(e=>{ log('Claude voice: '+(e.code||'stopped'));
+      if(my!==undefined&&my!==run)return; if(e.code==='viewer_stopped')return; browserSpeak(text,done||(()=>{})); });
+}
+function cutVoice(){run++;stopTicks();try{tts&&tts.stop()}catch(e){} try{speechSynthesis.cancel()}catch(e){}}
+
+// ---------- VOICE COMMAND: saying "stop" works like the STOP button ----------
+// While Rama talks or thinks, the mic keeps listening ONLY for these words.
+// While it's your turn, a short phrase like "stop" or "that's enough" also ends the chat.
+const STOP_RE=/\b(stop|stop it|stop talking|be quiet|quiet|enough|that's enough|shush|shut up|goodbye rama|silence|basta|detente|berhenti|diam|cukup)\b|रुको|रुकिए|बस करो|चुप|arrête|arrêtez|tais-toi|cállate|停|别说了|安静|やめて|止めて|ストップ|静かに|توقف|كفى|اسكت/i;
+function checkVoiceStop(t){
+  t=(t||'').trim();
+  if(!session||!t||!STOP_RE.test(t))return false;
+  if(state==='LISTENING'&&t.split(/\s+/).length>4)return false;   // "it's very quiet today..." is just chat
+  if(state!=='LISTENING'&&state!=='THINKING'&&state!=='SPEAKING')return false;
+  const word=(t.match(STOP_RE)||[''])[0].toLowerCase();
+  if(word&&lastReply.toLowerCase().includes(word)&&isEcho(t))return false;    // only the mic hearing Rama's own words
+  log('Voice command heard: "'+t+'"');
+  onStop(true);
+  return true;
+}
+
+// ---------- STOP: ends the conversation from any stage ----------
+function endSessionWith(msg){
+  session=false; waitingPress=false; run++; if(ctrl)ctrl.abort();
+  mode='chat'; $('eMode').textContent='Chat'; $('learnBtn').classList.remove('on');
+  clearTimeout(silenceT);clearTimeout(idleT);stopTicks();
+  if(dict&&dictOn){dictOn=false;try{dict.stop()}catch(e){}}
+  stopRec();
+  try{tts&&tts.stop()}catch(e){} try{speechSynthesis.cancel()}catch(e){}
+  heard='';partial='';$('live').textContent='';
+  setState('IDLE',msg);
+}
+function onStop(byVoice){
+  audio(); byVoice=byVoice===true;
+  const tA=performance.now(), was=state, wasSession=session;
+  clearTimeout(sosT); silenceCues();
+  endSessionWith('Stopped. Microphone off. Press the heart when you want to talk again.');
+  const ms=Math.round(performance.now()-tA);
+  log((byVoice?'Voice STOP':'STOP')+' during '+was+': back to Ready in '+ms+' ms');
+  if(byVoice)result('voice','"Stop" said during '+NAMES[was]+': Ready in '+ms+' ms',ms<300);
+  const key={LISTENING:'stopL',THINKING:'stopT',SPEAKING:'stopS',SOS:'stopA'}[was];
+  if(key&&!byVoice)result(key,'Stopped in '+ms+' ms',ms<300);
+  if(was==='SOS'){ clearTimeout(sosSendT);
+    addTurn('sys','','SOS alarm stopped after '+((tA-sosStart)/1000).toFixed(1)+' s.'+(sosSent?'':' Cancelled in time: no text was sent.'));
+    if(sosSent)sendSos('cancel'); }
+  else if(wasSession)addTurn('sys','',(byVoice?'You said stop. ':'')+'Conversation ended. Microphone off.');
+  CUES.stop.play();
+}
+
+// ---------- SOS: Morse alarm that STOP can interrupt ----------
+const DOT=.15,DASH=.45;
+const PATTERN=[DOT,DOT,DOT,'g',DASH,DASH,DASH,'g',DOT,DOT,DOT,'w'];
+function morse(once){let at=0;for(const p of PATTERN){if(p==='g')at+=.3;else if(p==='w')at+=.8;else{tone(880,p,at,'square',.5);at+=p+.15;}}return at;}
+// ---------- SOS TEXT MESSAGE to family (sent by Jai's server) ----------
+// A 4-second grace period lets someone cancel an accidental press before anyone is alerted.
+const SOS_DELAY=4000; let sosSendT=null, sosSent=false;
+async function sendSos(event){
+  if(!WORKER_URL){ addTurn('sys','','No server connected, so no text was sent (demo only).'); result('sms','No server set up',false); return; }
+  try{
+    const r=await fetch(WORKER_URL,{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+      body:JSON.stringify({mode:'sos',event})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.sent){ const how=d.channels.join(' + ');
+      addTurn('sys','',event==='alert'?'✓ Text message sent to family ('+how+').':'✓ Family told the SOS was cancelled ('+how+').');
+      log('SOS '+event+' sent via '+how); if(event==='alert')result('sms','Alert sent via '+how,true); }
+    else { addTurn('sys','','✗ The text could not be sent ('+(d.error||('error '+r.status))+'). In a real emergency, call 999.');
+      log('SOS '+event+' failed: '+(d.error||r.status)); if(event==='alert')result('sms','Failed: '+(d.error||r.status),false); }
+  }catch(e){ addTurn('sys','','✗ No connection, so the text was not sent. In a real emergency, call 999.'); if(event==='alert')result('sms','No connection',false); }
+}
+function onSos(){
+  audio();
+  if(state==='SOS')return;
+  endSessionWith('');
+  sosSent=false;
+  setState('SOS','SOS alarm. A text goes to family in 4 seconds. Press STOP to cancel.');
+  addTurn('sys','','SOS pressed. Sending a text to family in 4 seconds. Press STOP now if it was an accident.');
+  clearTimeout(sosSendT);
+  sosSendT=setTimeout(()=>{ if(state!=='SOS')return; sosSent=true; sendSos('alert'); },SOS_DELAY);
+  sosStart=performance.now(); let rounds=0;
+  const loop=()=>{ if(state!=='SOS')return; const len=morse(); rounds++;   // one round, then check again
+    sosT=setTimeout(()=>{ if(state!=='SOS')return; if(rounds<3)loop(); else {setState('IDLE','SOS finished. Family alert shown above.');CUES.ready.play();} },len*1000); };
+  loop();
+}
+function previewSos(){morse();}
+
+// ---------- volume dial ----------
+// ---------- VOLUME KNOB: 0-100 %, turn it like a real dial ----------
+let lastClick=0, volTestStart=null, sayVolT=null;
+function setVolume(v,fromUser){
+  v=Math.round(Math.max(0,Math.min(100,v))); if(v===vol&&fromUser!=='init')return; vol=v;
+  const rot=(v*3.6)+'deg';                            // 0% = 12 o'clock, 25% = 3, 50% = 6, 75% = 9, clockwise
+  for(const k of [$('dial'),$('bigDial')]){k.style.setProperty('--rot',rot);k.setAttribute('aria-valuenow',v);k.setAttribute('aria-valuetext',v+' percent');}
+  $('vnum').textContent=v===0?'Volume 0% (muted)':'Volume '+v+'%'; $('vbar').style.setProperty('--v',v+'%');
+  if(fromUser==='init')return;
+  const now=performance.now(); if(now-lastClick>70){lastClick=now;tone(900,.04,0,'triangle',1.2);}   // click you can hear
+  if(volTestStart===null)volTestStart=v;
+  clearTimeout(sayVolT); sayVolT=setTimeout(()=>{
+    log('Volume → '+vol+'%');
+    result('vol','Moved from '+volTestStart+'% to '+vol+'%, cues and voice followed',vol!==volTestStart);
+    volTestStart=null;
+    if(state==='IDLE'&&!session&&'speechSynthesis' in window){        // say the level out loud, for blind users
+      const u=new SpeechSynthesisUtterance(T().vol(vol));u.lang=srLang();u.volume=Math.max(vol/100,.3);
+      const pv=pickVoice();if(pv&&!pv.claude)u.voice=pv;speechSynthesis.cancel();speechSynthesis.speak(u);}
+  },700);
+}
+function wireKnob(k){
+  let dragging=false;
+  // Angle measured clockwise from 12 o'clock: 0-360 degrees -> 0-100 %.
+  const angleTo=e=>{const r=k.getBoundingClientRect();
+    const a=Math.atan2(e.clientX-(r.left+r.width/2),-(e.clientY-(r.top+r.height/2)))*180/Math.PI;
+    return (a+360)%360;};
+  const turnTo=(e,isDrag)=>{let v=angleTo(e)/3.6;
+    // While DRAGGING, don't jump across 12 o'clock: near 100% it stays at 100% (and the same for 0%).
+    // A single tap goes straight to where you tapped.
+    if(isDrag&&Math.abs(v-vol)>50)v=vol>50?100:0;
+    setVolume(v,true);};
+  k.addEventListener('pointerdown',e=>{audio();dragging=true;k.setPointerCapture(e.pointerId);k.style.cursor='grabbing';turnTo(e,false);e.preventDefault();});
+  k.addEventListener('pointermove',e=>{if(dragging)turnTo(e,true);});
+  const end=()=>{dragging=false;k.style.cursor='grab';};
+  k.addEventListener('pointerup',end);k.addEventListener('pointercancel',end);
+  k.addEventListener('wheel',e=>{e.preventDefault();audio();setVolume(vol+(e.deltaY<0?5:-5),true);},{passive:false});
+  k.addEventListener('keydown',e=>{const step={ArrowUp:5,ArrowRight:5,ArrowDown:-5,ArrowLeft:-5,PageUp:20,PageDown:-20}[e.key];
+    if(step!==undefined){e.preventDefault();e.stopPropagation();audio();setVolume(vol+step,true);}
+    else if(e.key==='Home'){e.preventDefault();setVolume(0,true);} else if(e.key==='End'){e.preventDefault();setVolume(100,true);}});
+}
+wireKnob($('dial')); wireKnob($('bigDial'));
+$('vdown').onclick=()=>{audio();setVolume(vol-10,true);}; $('vup').onclick=()=>{audio();setVolume(vol+10,true);};
+setVolume(60,'init');
+
+// ---------- chat + typing ----------
+function addTurn(cls,who,text){const d=document.createElement('div');d.className='turn '+cls;
+  if(who){const s=document.createElement('small');s.textContent=who;d.appendChild(s);}
+  d.appendChild(document.createTextNode(text));$('chat').appendChild(d);$('chat').scrollTop=1e9;}
+// ---------- wiring ----------
+$('talk').onclick=onTalk; $('learnBtn').onclick=onLearn; $('stop').onclick=onStop; $('sos').onclick=onSos;
+$('lang').onchange=()=>{log('Language → '+curLang());$('voice').value='';loadVoices();
+  const has=('speechSynthesis' in window)&&speechSynthesis.getVoices().some(v=>v.lang.toLowerCase().startsWith(curLang()));
+  if(!has)addTurn('sys','','This computer has no '+$('lang').selectedOptions[0].textContent+' voice yet, so Rama may sound English. Add one in the computer\u2019s speech settings.');
+  if(session&&state==='LISTENING'&&rec){stopRec();startRec();}};
+$('singBtn').onclick=demoSing;
+$('voice').onchange=()=>log('Voice → '+(pickVoice()||{}).name);
+$('preview').onclick=()=>{audio();if(state!=='IDLE')return;
+  const t=T().hello;
+  const pv=pickVoice(); if(pv&&pv.claude){claudeSpeak(t,pv.claude);} else browserSpeak(t,()=>{});};
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='Escape'){e.preventDefault();onStop();} else if(e.key==='t'||e.key==='T'){e.preventDefault();onTalk();} else if(e.key==='l'||e.key==='L'){e.preventDefault();onLearn();}});
+$('copyLog').onclick=()=>{navigator.clipboard.writeText($('log').textContent).then(()=>$('copied').textContent='Copied',()=>$('copied').textContent='Select the log and copy it');};
+$('clearLog').onclick=()=>{$('log').textContent='';};
+renderTests(); setState('IDLE','Press the heart once (or the T key) to start a conversation.');
+}
+</script>
+</body>
+</html>
