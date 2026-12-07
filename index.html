@@ -365,7 +365,10 @@ function isEcho(t){if(typeof mode!=='undefined'&&mode==='learn'&&learn.awaiting=
 //  Leave it empty and Rama gives simple scripted replies instead.
 // ============================================================
 const WORKER_URL = 'https://talking-hearts.jallan-pro19.workers.dev';
-async function callWorker(mode,messages,signal){
+async function callWorker(mode,messages,signal){ const j=await callWorker0(mode,messages,signal);
+  if((mode==='chat'||mode==='lesson')&&!String(j&&j.text||'').trim())throw {code:'empty',message:'AI sent an empty answer'};
+  return j; }
+async function callWorker0(mode,messages,signal){
   const r=await fetch(WORKER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({mode,lang:$('lang').value,tz:(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return ''}})(),messages}),signal});
   if(r.status===429)throw {code:'rate_limited',message:'Daily limit reached'};
@@ -509,6 +512,7 @@ Your reply will be read aloud, then they will answer by voice, so keep the conve
 Rules: warm, patient, simple words. 1 to 3 short sentences, under 50 words. No lists, no markdown, no emojis, no web links.
 You may chat, tell short stories, explain things simply, or teach a little about any topic they like (poetry, the moon, gardens, cricket, astrology as fun). Say when you are not sure.
 Never use the words "stop", "quiet" or "enough", or the same words in other languages (they are voice commands): say "end", "finish" or "that's all" instead.
+You can speak English, Hindi, Malay, Indonesian, French, Spanish, Mandarin, Japanese and Arabic: never say you only speak English. If they want another language, say they can ask, for example, "speak to me in Hindi".
 You are an AI, never pretend to be a person. If they mention danger, a fall, pain or an emergency, tell them calmly to press the red SOS button or call emergency services.`;
 // ============================================================
 //  LANGUAGES: Rama chats, teaches and runs the quiz in each of these.
@@ -606,6 +610,31 @@ const L10N={
   praise:['رائع، العلامة الكاملة!','عمل ممتاز!','أحسنت، ذاكرتك تعمل بجد.','شكرًا لمحاولتك. كل سؤال يُبقي العقل نشيطًا، ومع التمرين يصبح الأمر أسهل.'],
   after:'هل تحب أن تتعلم المزيد عن هذا، أم تختار موضوعًا جديدًا؟ يمكننا أيضًا أن ننهي لليوم.',
   hello:'مرحبًا، أنا راما. خذ وقتك. أنا هنا متى أردت الحديث.',vol:v=>v===0?'الصوت مغلق':'مستوى الصوت '+v+' بالمئة'}};
+const L10N_MORE={
+ en:{retry:"Sorry, I lost my thought for a moment. Could you say that again?",switched:"Of course. I will speak English now. What would you like to talk about?"},
+ hi:{retry:"माफ़ कीजिए, मैं एक पल के लिए भूल गई। क्या आप फिर से कह सकते हैं?",switched:"ज़रूर। अब मैं हिंदी में बात करूँगी। आप किस बारे में बात करना चाहेंगे?"},
+ ms:{retry:"Maaf, saya terlupa sekejap. Boleh ulang sekali lagi?",switched:"Baiklah. Saya akan bercakap dalam Bahasa Melayu sekarang. Apa yang anda mahu bualkan?"},
+ id:{retry:"Maaf, saya lupa sebentar. Bisa diulangi?",switched:"Baik. Sekarang saya akan berbicara dalam Bahasa Indonesia. Anda ingin membicarakan apa?"},
+ fr:{retry:"Pardon, j’ai perdu le fil un instant. Pouvez-vous répéter ?",switched:"Bien sûr. Je vais parler français maintenant. De quoi aimeriez-vous parler ?"},
+ es:{retry:"Perdón, me distraje un momento. ¿Puede repetirlo?",switched:"Claro. Ahora hablaré en español. ¿De qué le gustaría hablar?"},
+ zh:{retry:"不好意思，我刚才走神了。您能再说一遍吗？",switched:"好的，我现在说中文。您想聊些什么？"},
+ ja:{retry:"すみません、少し考えがとまってしまいました。もう一度言っていただけますか？",switched:"かしこまりました。これから日本語で話します。何について話しましょうか？"},
+ ar:{retry:"عذرًا، فقدت تركيزي للحظة. هل يمكنك أن تعيد ما قلت؟",switched:"بالتأكيد. سأتحدث بالعربية الآن. عن ماذا تحب أن نتحدث؟"}};
+// "Speak to me in Hindi", "talk in French", "हिंदी में बोलो": switch language by voice.
+const LANG_NAMES=[['hi',/hindi|हिंदी|हिन्दी/i],['ms',/malay|melayu/i],['id',/indonesian|indonesia/i],['fr',/french|français|francais/i],['es',/spanish|español|espanol/i],
+  ['zh',/mandarin|chinese|中文|普通话/i],['ja',/japanese|日本語/i],['ar',/arabic|العربية/i],['en',/english|अंग्रेज़ी|अंग्रेजी|inggeris|inggris|anglais|inglés|英语|英語|الإنجليزية/i]];
+const LANG_WORD=/(hindi|हिंदी|हिन्दी|malay|melayu|indonesian|indonesia|french|français|francais|spanish|español|espanol|mandarin|chinese|中文|普通话|japanese|日本語|arabic|العربية|english|अंग्रेज़ी|अंग्रेजी|inggeris|inggris|anglais|inglés|英语|英語)/i;
+function langRequest(t){ t=String(t||'').trim(); if(t.split(/\s+/).length>14)return null;
+  const m=t.match(new RegExp('\\b(?:speak|talk|chat|reply|answer|switch|change|continue|say it)\\b[^.?!]{0,25}?\\b(?:in|to|into)\\s+'+LANG_WORD.source,'i'))
+    ||t.match(new RegExp('\\b(?:you|please|let\'s|lets)\\s+(?:speak|talk)\\s+(?:in\\s+)?'+LANG_WORD.source,'i'))
+    ||t.match(new RegExp('^(?:(?:can|could|will) you |please )?(?:in|into)\\s+'+LANG_WORD.source+'\\s*(?:please)?[.?!]?$','i'))
+    ||t.match(new RegExp(LANG_WORD.source+'\\s*में\\s*(?:बात|बोल)','i'))
+    ||t.match(new RegExp('(?:cakap|bercakap|bicara|berbicara)\\s+(?:dalam\\s+)?(?:bahasa\\s+)?'+LANG_WORD.source,'i'))
+    ||t.match(new RegExp('(?:parle|parlez|habla|hable)\\s+(?:en\\s+)?'+LANG_WORD.source,'i'))
+    ||t.match(new RegExp('(?:说|講|话)\\s*'+LANG_WORD.source+'|'+LANG_WORD.source+'\\s*(?:で話|を話)','i'));
+  if(!m)return null; const w=m[m.length-1]||m[0];
+  for(const [c,re] of LANG_NAMES) if(re.test(w)) return c;
+  return null; }
 const curLang=()=>LANGS[$('lang').value]?$('lang').value:'en';
 const T=()=>L10N[curLang()];
 const srLang=()=>LANGS[curLang()].sr;
@@ -617,6 +646,10 @@ async function think(text){
   setState('THINKING','Rama is thinking…');
   startTicks();
   const my=++run; ctrl=new AbortController(); const tStart=performance.now();
+  const want=(mode==='learn'&&learn.awaiting==='answer')?null:langRequest(text);
+  if(want&&LANGS[want]){ $('lang').value=want; try{$('lang').onchange();}catch(e){}
+    log('Language by voice → '+want); stopTicks(); const say=L10N_MORE[want].switched;
+    history.push({role:'assistant',content:say}); return speakReply(say,my); }
   if(mode==='learn'){learnTurn(text,my);return;}
   if(SING_RE.test(text)){singSong(text,my);return;}
   let reply, isLive=false;
@@ -806,7 +839,10 @@ async function learnTurn(text,my){
     catch(e){ if(my!==run)return; log('AI lesson error: '+(e.code||e.message)); }
   }
   if(my!==run||state!=='THINKING'){rlog('lesson dropped: run '+(my===run)+', state '+state);return;}
-  if(!chunk)chunk=offlineChunk();
+  if(!chunk&&navigator.onLine!==false){                 // online but no answer: say sorry and ask again (no fixed topic)
+    learn.hist.pop(); if(!learn.notes.length)learn.awaiting='topic';
+    log('Lesson: no answer from the AI, asking again'); return done(L10N_MORE[curLang()].retry); }
+  if(!chunk)chunk=offlineChunk();                    // only with no internet at all
   learn.hist.push({role:'assistant',content:chunk}); learn.notes.push(chunk); learn.chunks++;
   result('lesson',(isLive?'AI taught ':'Offline lesson, ')+learn.chunks+' part(s), each ending with a question',true);
   if(learn.chunks>=3&&!learn.offered){
