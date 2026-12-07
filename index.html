@@ -620,20 +620,35 @@ const L10N_MORE={
  zh:{retry:"不好意思，我刚才走神了。您能再说一遍吗？",switched:"好的，我现在说中文。您想聊些什么？"},
  ja:{retry:"すみません、少し考えがとまってしまいました。もう一度言っていただけますか？",switched:"かしこまりました。これから日本語で話します。何について話しましょうか？"},
  ar:{retry:"عذرًا، فقدت تركيزي للحظة. هل يمكنك أن تعيد ما قلت؟",switched:"بالتأكيد. سأتحدث بالعربية الآن. عن ماذا تحب أن نتحدث؟"}};
-// "Speak to me in Hindi", "talk in French", "हिंदी में बोलो": switch language by voice.
-const LANG_NAMES=[['hi',/hindi|हिंदी|हिन्दी/i],['ms',/malay|melayu/i],['id',/indonesian|indonesia/i],['fr',/french|français|francais/i],['es',/spanish|español|espanol/i],
-  ['zh',/mandarin|chinese|中文|普通话/i],['ja',/japanese|日本語/i],['ar',/arabic|العربية/i],['en',/english|अंग्रेज़ी|अंग्रेजी|inggeris|inggris|anglais|inglés|英语|英語|الإنجليزية/i]];
-const LANG_WORD=/(hindi|हिंदी|हिन्दी|malay|melayu|indonesian|indonesia|french|français|francais|spanish|español|espanol|mandarin|chinese|中文|普通话|japanese|日本語|arabic|العربية|english|अंग्रेज़ी|अंग्रेजी|inggeris|inggris|anglais|inglés|英语|英語)/i;
-function langRequest(t){ t=String(t||'').trim(); if(t.split(/\s+/).length>14)return null;
-  const m=t.match(new RegExp('\\b(?:speak|talk|chat|reply|answer|switch|change|continue|say it)\\b[^.?!]{0,25}?\\b(?:in|to|into)\\s+'+LANG_WORD.source,'i'))
-    ||t.match(new RegExp('\\b(?:you|please|let\'s|lets)\\s+(?:speak|talk)\\s+(?:in\\s+)?'+LANG_WORD.source,'i'))
-    ||t.match(new RegExp('^(?:(?:can|could|will) you |please )?(?:in|into)\\s+'+LANG_WORD.source+'\\s*(?:please)?[.?!]?$','i'))
-    ||t.match(new RegExp(LANG_WORD.source+'\\s*में\\s*(?:बात|बोल)','i'))
-    ||t.match(new RegExp('(?:cakap|bercakap|bicara|berbicara)\\s+(?:dalam\\s+)?(?:bahasa\\s+)?'+LANG_WORD.source,'i'))
-    ||t.match(new RegExp('(?:parle|parlez|habla|hable)\\s+(?:en\\s+)?'+LANG_WORD.source,'i'))
-    ||t.match(new RegExp('(?:说|講|话)\\s*'+LANG_WORD.source+'|'+LANG_WORD.source+'\\s*(?:で話|を話)','i'));
-  if(!m)return null; const w=m[m.length-1]||m[0];
-  for(const [c,re] of LANG_NAMES) if(re.test(w)) return c;
+// "Speak to me in Hindi", "change to English", "हिंदी में बोलो", "说英语": switch language by voice.
+// When Rama listens in another language, English commands come back written in that script
+// (e.g. "स्पीक टू मी इन स्पेनिश"), so each language name is listed in many scripts.
+const LANG_FORMS={
+ en:['english','inggeris','inggris','anglais','inglés','ingles','इंग्लिश','इंगलिश','अंग्रेज़ी','अंग्रेजी','英语','英文','英語','えいご','イングリッシュ','الإنجليزية','الانجليزية','إنجليزي','انجليزي','انقليزي'],
+ hi:['hindi','हिंदी','हिन्दी','印地语','印地語','ヒンディー','ヒンディ','الهندية','هندي','hindú'],
+ ms:['malay','melayu','malais','malayo','मलय','मलेशियन','马来语','馬來語','マレー','الملايو','الماليزية','ملايو'],
+ id:['indonesian','bahasa indonesia','indonésien','indonesio','इंडोनेशियन','印尼语','印度尼西亚语','インドネシア語','الإندونيسية','اندونيسي'],
+ fr:['french','français','francais','perancis','prancis','francés','frances','फ्रेंच','फ्रैंच','फ्रांसीसी','法语','法文','法語','フランス語','フレンチ','الفرنسية','فرنسي'],
+ es:['spanish','español','espanol','espagnol','sepanyol','spanyol','स्पेनिश','स्पैनिश','स्पेनिस','स्पेनिश','西班牙语','西班牙文','西班牙語','スペイン語','スパニッシュ','الإسبانية','الاسبانية','اسباني','إسباني'],
+ zh:['mandarin','chinese','cina','chinois','chino','mandarín','मंदारिन','मैंडरिन','चाइनीज़','चाइनीज','चाइनीस','चीनी','中文','普通话','汉语','華語','中国語','北京語','チャイニーズ','الصينية','صيني','الماندرين'],
+ ja:['japanese','jepun','jepang','japonais','japonés','japones','जापानी','जैपनीज़','जापानीज़','日语','日文','日本語','にほんご','ジャパニーズ','اليابانية','ياباني'],
+ ar:['arabic','arab','bahasa arab','arabe','árabe','अरबी','अरेबिक','阿拉伯语','阿拉伯語','アラビア語','العربية','عربي','بالعربي']
+};
+const LANG_CUE_X=/(स्पीक|टॉक|टोक|चेंज|स्विच|इन |टू |बोल|बात|भाषा|说|講|讲|用|换|切换|話|に切り替え|تكلم|تحدث|بال|غير|اللغة)/;
+function langRequest(t){ t=String(t||'').trim(); if(!t)return null;
+  const cjk=/[぀-ヿ一-鿿]/.test(t);
+  if(cjk ? t.replace(/\s/g,'').length>24 : t.split(/\s+/).length>12) return null;   // commands are short
+  const low=t.toLowerCase().replace(/[.,!?。！？،]/g,' ').replace(/\s+/g,' ').trim();
+  const short=low.split(' ').length<=3;                     // "French", "in French", "Spanish please"
+  for(const [code,forms] of Object.entries(LANG_FORMS)) for(const f of forms){
+    if(/^[a-z]/i.test(f)){
+      const F=f.replace(/ /g,'\\s+'), L='[a-zà-ÿ]';
+      if(!new RegExp('(^|[^a-zà-ÿ])'+F+'(?!'+L+')','i').test(low))continue;
+      if(short) return code;
+      if(new RegExp('(^|\\s)(in|into|to|en|dalam|bahasa)\\s+'+F+'(?!'+L+')','i').test(low)) return code;
+      if(new RegExp('(^|\\s)(?<!(?:to|learn|learning|learns)\\s)(speak|talk|chat|reply|answer|cakap|bercakap|bicara|berbicara|parle|parlez|parler|habla|hable|hablar)\\s+(\\S+\\s+){0,2}?'+F+'(?!'+L+')','i').test(low)) return code;
+    } else if(low.includes(f)&&(short||LANG_CUE_X.test(low))) return code;
+  }
   return null; }
 const curLang=()=>LANGS[$('lang').value]?$('lang').value:'en';
 const T=()=>L10N[curLang()];
@@ -984,7 +999,20 @@ function speakReply(reply,my,cue){
   },cue==='celebrate'?3200:350);
 }
 // ---------- calm voice: pick a deep, slow voice ----------
-const CALM=['Google UK English Male','Daniel','Arthur','Aaron','Fred','Alex','Microsoft Guy','Microsoft Ryan','Microsoft David','Microsoft George','Rishi','Google हिन्दी'];
+// Rama keeps a calm MALE voice in every language. Known male voices on Mac/iPhone, Windows/Edge and Chrome:
+const CALM=['Google UK English Male','Daniel','Arthur','Aaron','Fred','Alex','Rishi','Gordon','Oliver','Tom','Ralph',
+  'Microsoft Guy','Microsoft Ryan','Microsoft David','Microsoft George','Microsoft Mark','Microsoft Ravi','Microsoft Prabhat',
+  'Microsoft Madhur','Microsoft Hemant',                       // Hindi
+  'Microsoft Osman','Microsoft Rizwan',                        // Malay
+  'Microsoft Ardi','Microsoft Andika',                         // Indonesian
+  'Thomas','Jacques','Microsoft Henri','Microsoft Paul','Microsoft Remy','Microsoft Claude',   // French
+  'Jorge','Juan','Diego','Carlos','Microsoft Alvaro','Microsoft Pablo','Microsoft Raul','Microsoft Jorge',   // Spanish
+  'Li-mu','Microsoft Yunxi','Microsoft Yunyang','Microsoft Yunjian','Microsoft Kangkang',   // Mandarin
+  'Otoya','Hattori','Microsoft Keita','Microsoft Ichiro',     // Japanese
+  'Majed','Maged','Tarik','Microsoft Hamed','Microsoft Shakir','Microsoft Naayf',   // Arabic
+  'Male','male','Eddy','Reed','Rocko','Grandpa'];
+const FEMALE=/samantha|victoria|karen|moira|tessa|fiona|serena|kate|susan|zira|hazel|libby|sonia|aria|jenny|lekha|kiyara|swara|kalpana|heera|neerja|amira|yasmin|damayanti|gadis|amélie|amelie|audrey|aurélie|marie|julie|denise|monica|mónica|paulina|helena|laura|elvira|dalia|tingting|ting-ting|sin-ji|mei-jia|huihui|yaoyao|xiaoxiao|xiaoyi|kyoko|o-ren|nanami|haruka|ayumi|sayaka|laila|mariam|salma|zariyah|hoda|female|google/i;
+const isMale=v=>!!v&&CALM.some(n=>v.name.includes(n))&&!/female/i.test(v.name);
 let voices=[];
 function loadVoices(){
   const all=('speechSynthesis' in window)?speechSynthesis.getVoices():[];
@@ -992,12 +1020,12 @@ function loadVoices(){
   const want=curLang();
   voices=all.filter(v=>v.lang.toLowerCase().startsWith(want));
   if(!voices.length)voices=all.slice();
-  const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i<0?99:i;};
+  const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i>=0?i:(FEMALE.test(v.name)?200:100);};
   voices.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
   const keep=$('voice').value;
   const cl=tts?CLAUDE_V.map(([id,label])=>'<option value="c:'+id+'">'+label+'</option>').join(''):'';
   $('voice').innerHTML=(cl?'<optgroup label="Most human (Claude voices)">'+cl+'</optgroup>':'')+
-    '<optgroup label="Computer voices">'+voices.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+(i===0?' (calmest)':'')+'</option>').join('')+'</optgroup>';
+    '<optgroup label="Computer voices">'+voices.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+(isMale(v)?' (male)':'')+(i===0?' (calmest)':'')+'</option>').join('')+'</optgroup>';
   if(keep&&[...$('voice').options].some(o=>o.value===keep))$('voice').value=keep;
 }
 const CLAUDE_V=[['rounded','Rounded: warm and calm (recommended)'],['buttery','Buttery: smooth and friendly'],['airy','Airy: light and gentle'],['glassy','Glassy: clear and bright']];
@@ -1017,6 +1045,7 @@ function browserSpeak(reply,done){
     const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
     const pv=pickVoice();if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
     u.rate=+$('pace').value;u.pitch=+$('depth').value;u.volume=vol/100;
+    if(pv&&!pv.claude&&!isMale(pv))u.pitch=Math.max(0.6,u.pitch-0.15);   // no male voice for this language on this device: make it deeper
     u.onend=next;u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; done(false);};
     speechSynthesis.speak(u);};
   next();
