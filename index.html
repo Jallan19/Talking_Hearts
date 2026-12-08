@@ -99,6 +99,10 @@ select,input,.btn{font:700 16px Nunito,sans-serif;border-radius:12px;border:1px 
 .rama{align-self:flex-start;background:light-dark(#efe7ff,#2f2552)}
 .sys{align-self:center;font-size:14px;color:var(--mute);text-align:center}
 #live{color:var(--mute);font-style:italic;min-height:1.5em;margin-top:8px}
+.mhelp{margin-top:10px;padding:12px 14px;border-radius:14px;background:#fff6e5;border:2px solid #f0b54a;color:#5a3d00;font-size:15px;line-height:1.45}
+.typebox{display:flex;gap:8px;margin-top:10px}.typebox[hidden]{display:none}
+.typebox input{flex:1;font-size:18px;padding:12px 14px;border-radius:12px;border:2px solid #c9b8f0}
+.typebox button{font-size:17px;padding:10px 18px;border-radius:12px;border:none;background:#7c5cd6;color:#fff;font-weight:700}
 form{display:flex;gap:8px;margin-top:10px}form input{flex:1}
 /* cues + tests */
 .cues{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
@@ -177,6 +181,11 @@ th{font-size:14px;color:var(--mute)}
       <h2>Conversation with Rama</h2>
       <div id="chat" aria-live="polite"><div class="sys">Press the heart once and say hello. Keep talking back and forth. Say "stop" or press STOP to end.</div></div>
       <div id="live" aria-hidden="true"></div>
+      <div id="micHelp" class="mhelp" hidden role="status"></div>
+      <form id="typeBox" class="typebox" hidden autocomplete="off">
+        <input id="typeIn" type="text" placeholder="Type to Rama, she will answer out loud" aria-label="Type to Rama">
+        <button type="submit">Send</button>
+      </form>
       <div class="quiz" id="quizCard" hidden aria-live="polite">
         <div class="qtop" id="qTopic">Learning</div>
         <div class="qprog" id="qProg"></div>
@@ -223,6 +232,15 @@ let heard='', partial='', history=[], vol=60;           // volume 0-100 %
 const gainNow=()=>Math.pow(vol/100,1.6)*0.75;          // knob % -> loudness (curve feels natural)
 let dict=null, tts=null, sample=null, rec=null, srOK=true, hearMode='typing';
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const UA=navigator.userAgent;
+const IS_IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const IS_WEBKIT_SR=IS_IOS||(/Safari/.test(UA)&&!/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/.test(UA));   // Safari: restart the mic as little as possible
+let typeMode=false, micWorked=false, recStartedAt=0, fastEnds=0, netErrs=0, tapMode=false;
+const HELP={
+ none:"This browser can\u2019t hear speech. Firefox, DuckDuckGo and in-app browsers (WhatsApp, Instagram) don\u2019t support it. For voice, open the link in <b>Chrome</b> or <b>Edge</b>, or <b>Safari</b> on iPhone, iPad or Mac. You can also type to Rama below, and she will still answer out loud.",
+ blocked:"The microphone is blocked for this page. Tap the icon next to the web address and <b>allow the microphone</b>, then press the heart again. <b>iPhone/iPad:</b> Settings \u203a Apps \u203a Safari \u203a Microphone: Allow, and Settings \u203a General \u203a Keyboard \u203a <b>Enable Dictation</b>: on. <b>Mac Safari:</b> System Settings \u203a Keyboard \u203a Dictation: on. Or type to Rama below.",
+ network:"This browser blocks speech-to-text (Brave and Opera do this). Please open the link in <b>Chrome</b>, <b>Edge</b> or <b>Safari</b>, or type to Rama below."};
+function showMicHelp(kind){ const h=$('micHelp'); if(!h)return; h.innerHTML=HELP[kind]||HELP.none; h.hidden=false; $('typeBox').hidden=false; typeMode=true; log('Voice help shown: '+kind); }
 
 function setState(s,hint){
   if(state!==s)rlog('state '+s);
@@ -434,11 +452,14 @@ function onTalk(){
     dict.start().catch(e=>{dictOn=false;log('Dictation error: '+(e.code||e.message));endSessionWith('Listening paused. Press the heart to carry on.');});
     listenAgain(); return; }
   if(!session){startSession();return;}
+  if(session&&waitingPress&&!dict){ listenAgain(false,true); return; }   // iPhone/iPad: a tap restarts listening
   if(state==='LISTENING'){finishTurn();return;}          // optional: "I've finished speaking"
   if(state==='SPEAKING'){cutVoice();listenAgain();}      // interrupt Rama and talk
 }
-function startSession(forLearn){
-  if(!dict&&!(SR&&srOK)){noVoice();return false;}
+function startSession(forLearn,typed){
+  if(!dict&&!(SR&&srOK)&&!typed&&!typeMode){noVoice();return false;}
+  if(!dict&&!(SR&&srOK)){ typeMode=true; $('typeBox').hidden=false; }
+  tapMode=false; fastEnds=0;
   session=true; mode=forLearn?'learn':'chat'; $('eMode').textContent=forLearn?'Learning':'Chat';
   if(dict){ dictOn=true;                                  // must start straight from the click
     dict.start().catch(e=>{ dictOn=false; log('Dictation error: '+(e.code||e.message));
@@ -450,8 +471,17 @@ function startSession(forLearn){
   listenAgain(true);
   return true;
 }
-function listenAgain(first){
+function listenAgain(first,fromTap){
   if(!session)return;
+  if(!dict&&!(SR&&srOK)&&typeMode){                      // this browser can't hear: wait for typing
+    waitingPress=false; heard='';partial='';
+    setState('LISTENING','Your turn: type below and press Send.'); CUES.listen.play();
+    clearTimeout(idleT); idleT=setTimeout(()=>{ if(session&&state==='LISTENING'){endSessionWith("I'll be here when you need me.");} },180000);
+    return; }
+  if(tapMode&&!fromTap&&!dict){                          // iPhone/iPad refused to restart the mic without a tap
+    heard='';partial=''; setState('IDLE','Your turn: tap the heart, then speak.'); CUES.listen.play(); waitingPress=true;
+    clearTimeout(idleT); idleT=setTimeout(()=>{if(session&&waitingPress){endSessionWith("I'll be here when you need me. Press the heart to talk again.");CUES.stop.play();}},60000);
+    return; }
   if(dict&&!dictOn&&!(SR&&srOK)){            // Claude mic was paused for Claude's voice
     setState('IDLE','Your turn: press the heart to answer. (Claude voices need one press per reply.)');
     CUES.listen.play(); waitingPress=true;
@@ -460,10 +490,12 @@ function listenAgain(first){
   waitingPress=false;
   heard='';partial='';$('live').textContent='';
   speechEndAt=performance.now();
-  ignoreUntil=performance.now()+(first?0:(mode==='learn'&&learn.awaiting==='answer'?1500:1200));            // skip the tail of Rama's own voice
+  ignoreUntil=performance.now()+((first||fromTap)?0:(mode==='learn'&&learn.awaiting==='answer'?1500:1200));            // skip the tail of Rama's own voice
   setState('LISTENING',first?'Listening. Speak, then pause when you finish.':'Your turn. Speak whenever you like.');
   CUES.listen.play();
   if(!dictOn){ if(first){ if(!rec)startRec(); }          // browser speech: restart each turn (no extra press)
+    else if(fromTap){ stopRec(); startRec(); }            // straight from the tap (iPhone needs this)
+    else if(IS_WEBKIT_SR){ if(!rec)startRec(); }          // Safari: keep the same listener running
     else { stopRec(); const myRun=run; setTimeout(()=>{ if(session&&run===myRun&&state==='LISTENING'&&!rec&&!dictOn)startRec(); },350); } }
   clearTimeout(silenceT);clearTimeout(idleT);
   idleT=setTimeout(()=>{ if(session&&state==='LISTENING'&&!(heard+partial).trim()){
@@ -473,8 +505,8 @@ function listenAgain(first){
 function startRec(){
   if(!(SR&&srOK)||!session)return;
   try{
-    rec=new SR(); rec.lang=srLang(); rec.interimResults=true; rec.continuous=true;
-    rec.onresult=e=>{ let f='',p='';
+    rec=new SR(); rec.lang=srLang(); rec.interimResults=true; rec.continuous=true; recStartedAt=performance.now();
+    rec.onresult=e=>{ let f='',p=''; micWorked=true; fastEnds=0; netErrs=0;
       for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i]; if(r.isFinal)f+=r[0].transcript; else p+=r[0].transcript;}
       if(state!=='LISTENING'&&(f||p))rlog('mic during '+state+': '+(f||p).slice(-60));
       if(checkVoiceStop(f+p))return;                      // "stop" works in every stage
@@ -483,20 +515,30 @@ function startRec(){
       if(f)heard=(heard+' '+f).trim(); partial=p; showLive(); clearTimeout(idleT); armSilence(f&&!p?1400:2200); };
     rec.onerror=e=>{ if(e.error==='aborted')return;   // we restarted it on purpose
       log('Browser speech error: '+e.error);
-      if(e.error==='not-allowed'||e.error==='service-not-allowed'){srOK=false;engines();rec=null;
-        if(session&&dict&&!dictOn){waitingPress=true;setState('IDLE','Your turn: press the heart to answer.');}
-        else if(session){endSessionWith('The microphone is blocked. Allow the microphone for this page (the icon in the address bar), then press the heart again.');CUES.nohear.play();}}};
-    rec.onend=()=>{ rlog('mic ended in '+state); rec=null; if(session&&['LISTENING','THINKING','SPEAKING'].includes(state)&&srOK&&!dictOn)startRec(); };
+      if(e.error==='network'){ netErrs++; if(netErrs>=2){ srOK=false; engines(); stopRec(); showMicHelp('network'); if(session&&state==='LISTENING')listenAgain(); } return; }
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ rec=null;
+        if(session&&dict&&!dictOn){waitingPress=true;setState('IDLE','Your turn: press the heart to answer.');return;}
+        if(micWorked&&session){ tapMode=true; log('Mic restart refused (iPhone/iPad): tap the heart to answer'); if(state==='LISTENING')listenAgain(); return; }
+        srOK=false; engines(); showMicHelp('blocked'); CUES.nohear.play();
+        if(session){ if(state==='LISTENING')listenAgain(); } }};
+    const me=rec;
+    rec.onend=()=>{ rlog('mic ended in '+state); if(rec===me)rec=null;
+      if(!(session&&['LISTENING','THINKING','SPEAKING'].includes(state)&&srOK&&!dictOn&&!tapMode))return;
+      fastEnds = performance.now()-recStartedAt<800 ? fastEnds+1 : 0;       // ending at once again and again = stuck
+      if(fastEnds>=5){ log('Microphone keeps stopping: tap the heart to answer'); tapMode=true; if(state==='LISTENING')listenAgain(); return; }
+      setTimeout(()=>{ if(session&&!rec&&['LISTENING','THINKING','SPEAKING'].includes(state)&&srOK&&!dictOn&&!tapMode)startRec(); }, fastEnds?Math.min(2000,150*2**fastEnds):0); };
     rec.start(); rlog('mic started ('+state+', '+rec.lang+')');
   }catch(e){rec=null;log('Browser speech failed: '+e.message);}
 }
 // Restart the microphone gently: stop() (not abort) lets the browser finish words it is still hearing,
 // such as a "stop" said just before Rama's next sentence, and only then starts a fresh listener.
 function softRestartRec(){
+  if(IS_WEBKIT_SR||tapMode){ if(!rec&&!tapMode)startRec(); return; }   // Safari: one listener, no restarts
   const r=rec; if(!r){ startRec(); return; }
   rec=null; let done=false;
-  const again=()=>{ if(done)return; done=true; if(session&&!rec)startRec(); };
-  r.onend=again; setTimeout(again,700);                  // some browsers are slow to end: don't wait forever
+  const again=()=>{ if(done)return; done=true; if(session&&!rec&&!tapMode)startRec(); };
+  r.onend=again;
+  setTimeout(()=>{ if(done)return; try{ r.onend=null; r.abort(); }catch(e){} setTimeout(again,250); },1500);   // slow to end: close it first
   try{ r.stop(); }catch(e){ again(); }
 }
 function stopRec(){ if(rec){const r=rec;rec=null;r.onend=null;try{r.abort()}catch(e){}} }
@@ -510,10 +552,19 @@ function finishTurn(){
   think(text);
 }
 function noVoice(){
-  CUES.nohear.play();
-  setState('IDLE',"This browser cannot listen to speech. Please use Chrome or Edge, or Safari on an iPhone, iPad or Mac.");
-  addTurn('sys','','Voice input is not supported in this browser (for example Firefox). Please try Chrome, Edge or Safari.');
+  CUES.nohear.play(); showMicHelp('none');
+  setState('IDLE',"This browser can\u2019t listen. Type to Rama below, or open the link in Chrome, Edge or Safari.");
 }
+// Typing: only a backup for browsers that can't hear. Rama still answers out loud.
+function onTyped(ev){ ev.preventDefault(); const t=$('typeIn').value.trim(); if(!t)return; $('typeIn').value='';
+  audio(); try{ if(!speechUnlocked&&'speechSynthesis' in window){speechUnlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);} }catch(e){}
+  if(state==='SOS')return;
+  if(checkVoiceStop(t))return;
+  if(!session){ typeMode=true; startSession(false,true); }
+  if(state==='SPEAKING')cutVoice();
+  if(state==='THINKING')return;
+  clearTimeout(silenceT); clearTimeout(idleT); heard=''; partial='';
+  think(t); }
 
 // ---------- THINK: real AI ----------
 const PROMPT=`You are Rama, the voice of Talking Hearts: a screen-free companion for an older person with poor eyesight.
@@ -633,7 +684,7 @@ const L10N_MORE={
 // When Rama listens in another language, English commands come back written in that script
 // (e.g. "स्पीक टू मी इन स्पेनिश"), so each language name is listed in many scripts.
 const LANG_FORMS={
- en:['english','inggeris','inggris','anglais','inglés','ingles','इंग्लिश','इंगलिश','अंग्रेज़ी','अंग्रेजी','英语','英文','英語','えいご','イングリッシュ','الإنجليزية','الانجليزية','إنجليزي','انجليزي','انقليزي'],
+ en:['english','イングリッシュ','イングリシュ','イングリッシ','inggeris','inggris','anglais','inglés','ingles','इंग्लिश','इंगलिश','अंग्रेज़ी','अंग्रेजी','英语','英文','英語','えいご','イングリッシュ','الإنجليزية','الانجليزية','إنجليزي','انجليزي','انقليزي'],
  hi:['hindi','हिंदी','हिन्दी','印地语','印地語','ヒンディー','ヒンディ','الهندية','هندي','hindú'],
  ms:['malay','melayu','malais','malayo','मलय','मलेशियन','马来语','馬來語','マレー','الملايو','الماليزية','ملايو'],
  id:['indonesian','bahasa indonesia','indonésien','indonesio','इंडोनेशियन','印尼语','印度尼西亚语','インドネシア語','الإندونيسية','اندونيسي'],
@@ -643,13 +694,15 @@ const LANG_FORMS={
  ja:['japanese','jepun','jepang','japonais','japonés','japones','जापानी','जैपनीज़','जापानीज़','日语','日文','日本語','にほんご','ジャパニーズ','اليابانية','ياباني'],
  ar:['arabic','arab','bahasa arab','arabe','árabe','अरबी','अरेबिक','阿拉伯语','阿拉伯語','アラビア語','العربية','عربي','بالعربي']
 };
-const LANG_CUE_X=/(स्पीक|टॉक|टोक|चेंज|स्विच|इन |टू |बोल|बात|भाषा|说|講|讲|用|换|切换|話|に切り替え|تكلم|تحدث|بال|غير|اللغة)/;
+const LANG_CUE_X=/(スピーク|スペク|トーク|チェンジ|スイッチ|イン|ミー|トゥー|スピク|स्पीक|टॉक|टोक|चेंज|स्विच|इन |टू |बोल|बात|भाषा|说|講|讲|用|换|切换|話|に切り替え|تكلم|تحدث|بال|غير|اللغة)/;
 function langRequest(t){ t=String(t||'').trim(); if(!t)return null;
   const cjk=/[぀-ヿ一-鿿]/.test(t);
   if(cjk ? t.replace(/\s/g,'').length>24 : t.split(/\s+/).length>12) return null;   // commands are short
   const low=t.toLowerCase().replace(/[.,!?。！？،]/g,' ').replace(/\s+/g,' ').trim();
   const short=low.split(' ').length<=3;                     // "French", "in French", "Spanish please"
   for(const [code,forms] of Object.entries(LANG_FORMS)) for(const f of forms){
+    if(/^[a-z]/i.test(f)&&cjk&&LANG_CUE_X.test(low)&&low.includes(f)) return code;   // "スペクトMeインReason"
+    if(code==='en'&&cjk&&LANG_CUE_X.test(low)&&/reason|inglish|engl/i.test(low)) return 'en';   // "English" heard by a Japanese/Chinese listener
     if(/^[a-z]/i.test(f)){
       const F=f.replace(/ /g,'\\s+'), L='[a-zà-ÿ]';
       if(!new RegExp('(^|[^a-zà-ÿ])'+F+'(?!'+L+')','i').test(low))continue;
@@ -671,7 +724,7 @@ async function think(text){
   startTicks();
   const my=++run; ctrl=new AbortController(); const tStart=performance.now();
   const want=(mode==='learn'&&learn.awaiting==='answer')?null:langRequest(text);
-  if(want&&LANGS[want]){ $('lang').value=want; try{$('lang').onchange();}catch(e){}
+  if(want&&LANGS[want]&&want!==curLang()){ $('lang').value=want; try{$('lang').onchange();}catch(e){}
     log('Language by voice → '+want); stopTicks(); const say=L10N_MORE[want].switched;
     history.push({role:'assistant',content:say}); return speakReply(say,my); }
   if(mode==='learn'){learnTurn(text,my);return;}
@@ -1057,7 +1110,11 @@ function browserSpeak(reply,done){
     const pv=pickVoice();if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
     u.rate=+$('pace').value;u.pitch=+$('depth').value;u.volume=vol/100;
     if(pv&&!pv.claude&&!isMale(pv))u.pitch=Math.max(0.6,u.pitch-0.15);   // no male voice for this language on this device: make it deeper
-    u.onend=next;u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; done(false);};
+    let fin=false; const txt=u.text||''; const cjkT=/[\u3040-\u30ff\u4e00-\u9fff]/.test(txt);
+    const wd=setTimeout(()=>{ if(fin||my!==run)return; fin=true; log('Voice froze, moving on'); try{speechSynthesis.cancel();}catch(e){} next(); },
+      3000+txt.length*(cjkT?320:90)/Math.max(0.5,+$('pace').value||1));
+    u.onend=()=>{ if(fin)return; fin=true; clearTimeout(wd); next(); };
+    u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; if(fin)return; fin=true; clearTimeout(wd); done(false);};
     speechSynthesis.speak(u);};
   next();
 }
@@ -1200,6 +1257,7 @@ function addTurn(cls,who,text){const d=document.createElement('div');d.className
   if(who){const s=document.createElement('small');s.textContent=who;d.appendChild(s);}
   d.appendChild(document.createTextNode(text));$('chat').appendChild(d);$('chat').scrollTop=1e9;}
 // ---------- wiring ----------
+$('typeBox').onsubmit=onTyped; if(!SR){ $('typeBox').hidden=false; }
 $('talk').onclick=onTalk; $('learnBtn').onclick=onLearn; $('stop').onclick=onStop; $('sos').onclick=onSos;
 $('lang').onchange=()=>{log('Language → '+curLang());$('voice').value='';loadVoices();
   const has=('speechSynthesis' in window)&&speechSynthesis.getVoices().some(v=>v.lang.toLowerCase().startsWith(curLang()));
