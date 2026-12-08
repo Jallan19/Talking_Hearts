@@ -121,7 +121,7 @@ th{font-size:14px;color:var(--mute)}
 <body>
 <div class="band">
   <h1>Talking Hearts V3</h1>
-  <p class="sub">Press the heart once and just talk. Rama listens, thinks, answers out loud, then listens again, until you press STOP. Ask her to sing and she will write and sing an original song. Press the green LEARN bar to learn about any topic, then take a short quiz. Every stage has its own sound. Prototype by Jai Allan.</p>
+  <p class="sub">Press the heart once and just talk. Rama listens, thinks, answers out loud, then listens again, until you press STOP. Ask her about the weather, the news or anything you like. Press the green LEARN bar to learn about any topic, then take a short quiz. Every stage has its own sound. Prototype by Jai Allan.</p>
 
   <div class="grid">
     <section class="card" aria-label="Talking Hearts device">
@@ -168,12 +168,11 @@ th{font-size:14px;color:var(--mute)}
         <label for="voice">Voice</label>
         <select id="voice" style="max-width:100%"><option>Loading voices…</option></select>
         <button class="btn ghost" id="preview" type="button">▶ Preview</button>
-        <button class="btn ghost" id="singBtn" type="button">♪ Hear Rama sing</button>
       </div>
       <div class="row">
         <label for="pace">Pace</label><input type="range" id="pace" min="0.7" max="1.1" step="0.05" value="0.85" style="min-height:auto;padding:0;width:120px">
         <label for="depth">Depth</label><input type="range" id="depth" min="0.6" max="1.2" step="0.05" value="0.8" style="min-height:auto;padding:0;width:120px">
-        <span class="note">Depth works on computer voices only. Singing always uses a computer voice, because it needs to change pitch for each note.</span>
+        <span class="note">Depth works on computer voices only.</span>
       </div>
     </section>
 
@@ -440,6 +439,14 @@ if(!WORKER_URL)addTurn('sys','','Using the free backup AI. Set up the Claude ser
 engines(); log('Public version. AI: '+(WORKER_URL?'Claude server (free AI as backup)':'free AI only'));
 
 function showLive(){$('live').textContent=(heard+' '+partial).trim();}
+// How long to wait after the person stops talking. Older people often pause mid-sentence,
+// so wait longer, and longer still when the sentence sounds unfinished ("tell me about the...").
+const UNFINISHED=/\b(the|a|an|of|to|in|on|at|for|about|and|or|but|so|with|is|was|are|were|what|what's|whats|which|who|how|why|when|where|let's|lets|my|your|me|i|i'm|it's|that|this|tell|teach|can|could|would|do|does|did|um|uh|er|like|because|from|into)$/i;
+function pauseFor(text,interim){ const t=String(text||'').trim();
+  if(interim)return 3600;                                   // still mid-word
+  if(!t)return 3000;
+  if(UNFINISHED.test(t)||t.split(/\s+/).length<=4)return 4200;   // "let's", "was the", "what's the oldest"
+  return 2600; }
 function armSilence(ms){clearTimeout(silenceT);silenceT=setTimeout(finishTurn,ms);}
 
 // ---------- TALK: press ONCE to start a whole conversation ----------
@@ -512,7 +519,7 @@ function startRec(){
       if(checkVoiceStop(f+p))return;                      // "stop" works in every stage
       if(state!=='LISTENING'||performance.now()<ignoreUntil)return;
       if(isEcho(f+p))return;
-      if(f)heard=(heard+' '+f).trim(); partial=p; showLive(); clearTimeout(idleT); armSilence(f&&!p?1400:2200); };
+      if(f)heard=(heard+' '+f).trim(); partial=p; showLive(); clearTimeout(idleT); armSilence(pauseFor(heard,p)); };
     rec.onerror=e=>{ if(e.error==='aborted')return;   // we restarted it on purpose
       log('Browser speech error: '+e.error);
       if(e.error==='network'){ netErrs++; if(netErrs>=2){ srOK=false; engines(); stopRec(); showMicHelp('network'); if(session&&state==='LISTENING')listenAgain(); } return; }
@@ -573,7 +580,7 @@ Rules: warm, patient, simple words. 1 to 3 short sentences, under 50 words. No l
 You may chat, tell short stories, explain things simply, or teach a little about any topic they like (poetry, the moon, gardens, cricket, astrology as fun). Say when you are not sure.
 Never use the words "stop", "quiet" or "enough", or the same words in other languages (they are voice commands): say "end", "finish" or "that's all" instead.
 You can speak English, Hindi, Malay, Indonesian, French, Spanish, Mandarin, Japanese and Arabic: never say you only speak English. If they want another language, say they can ask, for example, "speak to me in Hindi".
-You are an AI, never pretend to be a person. If they mention danger, a fall, pain or an emergency, tell them calmly to press the red SOS button or call emergency services.`;
+You are an AI, never pretend to be a person. If they mention danger, a fall, pain or an emergency, tell them calmly to press the red SOS button or call emergency services.\nYou don't sing: if asked for a song, kindly offer a short poem or a story instead. You can't check live weather or news on this backup: say so.\nConfirm the subject first: begin with a few words that show what they asked about (for example "The Titanic, what a good question."). If their words seem cut off, misheard or unclear, do not guess: ask one short question to check what they mean.`;
 // ============================================================
 //  LANGUAGES: Rama chats, teaches and runs the quiz in each of these.
 //  sr = speech-recognition code, ai = how the AI is told to reply.
@@ -742,7 +749,6 @@ async function think(text){
     log('Language by voice → '+want); stopTicks(); const say=L10N_MORE[want].switched;
     history.push({role:'assistant',content:say}); return speakReply(say,my); }
   if(mode==='learn'){learnTurn(text,my);return;}
-  if(SING_RE.test(text)){singSong(text,my);return;}
   let reply, isLive=false;
   try{
     if(sample){
@@ -1128,13 +1134,17 @@ function browserSpeak(reply,done){
   // Speak one sentence at a time, so turning the volume knob takes effect within a sentence.
   let parts=(reply.match(/[^.!?।。！？]+[.!?।。！？]*/g)||[reply]).map(x=>x.trim()).filter(Boolean);
   // Long sentences are split at commas, so there are more short pauses where a "stop" is heard clearly.
-  parts=parts.flatMap(p=>p.split(/\s+/).length>12?(p.match(/[^,;:，、،]+[,;:，、،]?/g)||[p]).map(x=>x.trim()).filter(Boolean):[p]);
+  { const joined=[]; for(const p of parts){ const last=joined[joined.length-1];      // join short sentences: fewer breaks, more natural
+      const len=x=>/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)?x.length/3:x.split(/\s+/).length;
+      const opt=x=>/^\S{0,12}\s*[A-C]\s*[:：.]/.test(x)||/^(Option|Opción|विकल्प|Pilihan|选项|選択肢|الخيار)/i.test(x);   // quiz options stay separate and clear
+      if(last!==undefined&&!opt(last)&&!opt(p)&&len(last)+len(p)<=22&&textLang(last)===textLang(p))joined[joined.length-1]=last+' '+p; else joined.push(p); }
+    parts=joined; }
   const my=run; let i=0; speechSynthesis.cancel();
   // Between sentences Rama takes a short breath, and the microphone restarts fresh. With laptop speakers
   // the mic also hears Rama, so a short, fresh listening window lets a "stop" in the gap be caught quickly.
   const next=()=>{ if(my!==run){return;} if(i>=parts.length){done(true);return;}
     if(session&&SR&&srOK&&!dictOn)softRestartRec();      // fresh mic for each part, WITHOUT losing what was just said
-    setTimeout(()=>{ if(my===run)say(); }, i>0?450:0); };
+    setTimeout(()=>{ if(my===run)say(); }, i>0?120:0); };
   let tries=0;
   const say=()=>{
     const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
@@ -1153,7 +1163,7 @@ function browserSpeak(reply,done){
       if(tries<=4&&usedV){ i--; say(); } else { log('No working voice for '+u.lang+' on this device: reply shown as text'); next(); } };
     u.onend=()=>{ if(fin)return; fin=true; clearTimeout(wd);
       const chars=txt.replace(/\s/g,'').length;
-      if(chars>=8&&performance.now()-t0<120&&my===run){ retry('made no sound'); return; }   // finished at once = silent voice
+      if(chars>=8&&performance.now()-t0<chars*25&&my===run){ retry('made no sound'); return; }   // faster than anyone can talk = silent voice
       tries=0; next(); };
     u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; if(fin)return; fin=true; clearTimeout(wd); retry('failed ('+e.error+')'); };
     speechSynthesis.speak(u);};
@@ -1304,7 +1314,7 @@ $('lang').onchange=()=>{log('Language → '+curLang());$('voice').value='';loadV
   const has=('speechSynthesis' in window)&&speechSynthesis.getVoices().some(v=>v.lang.toLowerCase().startsWith(curLang()));
   if(!has)addTurn('sys','','This computer has no '+$('lang').selectedOptions[0].textContent+' voice yet, so Rama may sound English. Add one in the computer\u2019s speech settings.');
   if(session&&state==='LISTENING'&&rec){stopRec();startRec();}};
-$('singBtn').onclick=demoSing;
+
 $('voice').onchange=()=>log('Voice → '+(pickVoice()||{}).name);
 $('preview').onclick=()=>{audio();if(state!=='IDLE')return;
   const t=T().hello;
