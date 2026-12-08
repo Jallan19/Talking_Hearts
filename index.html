@@ -697,7 +697,7 @@ const LANG_FORMS={
  id:['indonesian','indonesia language','اندونيشن','اندونيشان','إندونيشن','اندونيسيان','إندونيسي','اندونيسي','インドネシアン','インドネシア','印尼','bahasa indonesia','indonésien','indonesio','इंडोनेशियन','印尼语','印度尼西亚语','インドネシア語','الإندونيسية','اندونيسي'],
  fr:['french','فرنش','فرينش','فرنسية','フランス','法国话','français','francais','perancis','prancis','francés','frances','फ्रेंच','फ्रैंच','फ्रांसीसी','法语','法文','法語','フランス語','フレンチ','الفرنسية','فرنسي'],
  es:['spanish','spanesh','spanich','spanis','espagnole','espanyol','سبانش','سبانيش','اسبانش','إسبانيش','اسبانيش','إسبانية','اسبانية','スペイン','西班牙','español','espanol','espagnol','sepanyol','spanyol','स्पेनिश','स्पैनिश','स्पेनिस','स्पेनिश','西班牙语','西班牙文','西班牙語','スペイン語','スパニッシュ','الإسبانية','الاسبانية','اسباني','إسباني'],
- zh:['mandarin','تشاينيز','شاينيز','ماندرين','صينية','マンダリン','チャイナ','华语','chinese','cina','chinois','chino','mandarín','मंदारिन','मैंडरिन','चाइनीज़','चाइनीज','चाइनीस','चीनी','中文','普通话','汉语','華語','中国語','北京語','チャイニーズ','الصينية','صيني','الماندرين'],
+ zh:['mandarin','mandring','mandarin chinese','تشاينيز','شاينيز','ماندرين','صينية','マンダリン','チャイナ','华语','chinese','cina','chinois','chino','mandarín','मंदारिन','मैंडरिन','चाइनीज़','चाइनीज','चाइनीस','चीनी','中文','普通话','汉语','華語','中国語','北京語','チャイニーズ','الصينية','صيني','الماندرين'],
  ja:['japanese','جابانيز','جبانيز','جابنيز','يابانية','日本語','ジャパン','jepun','jepang','japonais','japonés','japones','जापानी','जैपनीज़','जापानीज़','日语','日文','日本語','にほんご','ジャパニーズ','اليابانية','ياباني'],
  ar:['arabic','arabian','arabik','alphabet','آرابيك','ارابيك','ارابك','العربي','アラビック','アラビア','arab','bahasa arab','arabe','árabe','अरबी','अरेबिक','阿拉伯语','阿拉伯語','アラビア語','العربية','عربي','بالعربي']
 };
@@ -746,8 +746,11 @@ async function think(text){
     pendingLang=true; stopTicks(); const say=L10N_MORE[curLang()].which; log('Language request without a language: asking which');
     history.push({role:'assistant',content:say}); return speakReply(say,my); }
   if(want&&LANGS[want]&&want!==curLang()){ $('lang').value=want; try{$('lang').onchange();}catch(e){}
-    log('Language by voice → '+want); stopTicks(); const say=L10N_MORE[want].switched;
-    history.push({role:'assistant',content:say}); return speakReply(say,my); }
+    log('Language by voice → '+want);
+    const rest=String(text).toLowerCase().replace(/\b(can|could|would|will|you|please|now|speak|talk|reply|answer|switch|change|to|me|in|into|and|again|also|language)\b/g,' ')
+      .replace(new RegExp((LANG_FORMS[want]||[]).filter(f=>/^[a-z]/i.test(f)).join('|')||'^$','gi'),' ').trim().split(/\s+/).filter(Boolean);
+    if(rest.length>=2&&/\b(about|tell|what|how|why|who|where|when|explain|story|teach|news|weather)\b/i.test(text)){ log('...and answering the question in the new language'); }      // "talk about the moon in Mandarin"
+    else { stopTicks(); const say=L10N_MORE[want].switched; history.push({role:'assistant',content:say}); return speakReply(say,my); } }
   if(mode==='learn'){learnTurn(text,my);return;}
   let reply, isLive=false;
   try{
@@ -1092,8 +1095,13 @@ const CALM=['Google UK English Male','Daniel','Arthur','Aaron','Fred','Alex','Ri
   'Li-mu','Microsoft Yunxi','Microsoft Yunyang','Microsoft Yunjian','Microsoft Kangkang',   // Mandarin
   'Otoya','Hattori','Microsoft Keita','Microsoft Ichiro',     // Japanese
   'Majed','Maged','Tarik','Microsoft Hamed','Microsoft Shakir','Microsoft Naayf',   // Arabic
-  'Male','male','Eddy','Reed','Rocko','Grandpa'];
+  'Male','male'];
 const FEMALE=/samantha|victoria|karen|moira|tessa|fiona|serena|kate|susan|zira|hazel|libby|sonia|aria|jenny|lekha|kiyara|swara|kalpana|heera|neerja|amira|yasmin|damayanti|gadis|amélie|amelie|audrey|aurélie|marie|julie|denise|monica|mónica|paulina|helena|laura|elvira|dalia|tingting|ting-ting|sin-ji|mei-jia|huihui|yaoyao|xiaoxiao|xiaoyi|kyoko|o-ren|nanami|haruka|ayumi|sayaka|laila|mariam|salma|zariyah|hoda|female|google/i;
+// Lower is better. Copies of a voice made for another language, e.g. "Daniel (French (France))", are often
+// silent or strongly accented in Chrome, and so are the novelty voices (Eddy, Flo, Grandpa...): they go last.
+const BORROWED=/^[^()]+ \([^()]+ \([^()]+\)\)$/, NOVELTY=/^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Albert|Fred|Junior|Kathy|Ralph)\b/;
+function rankVoice(v){ if(BORROWED.test(v.name)||NOVELTY.test(v.name))return 500;
+  const i=CALM.findIndex(n=>v.name.includes(n)); return i>=0?i:(FEMALE.test(v.name)?200:100); }
 const isMale=v=>!!v&&CALM.some(n=>v.name.includes(n))&&!/female/i.test(v.name);
 let voices=[];
 function loadVoices(){
@@ -1102,7 +1110,7 @@ function loadVoices(){
   const want=curLang();
   voices=all.filter(v=>v.lang.toLowerCase().startsWith(want));
   if(!voices.length)voices=all.slice();
-  const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i>=0?i:(FEMALE.test(v.name)?200:100);};
+  const rank=rankVoice;
   voices.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name));
   const keep=$('voice').value;
   const cl=tts?CLAUDE_V.map(([id,label])=>'<option value="c:'+id+'">'+label+'</option>').join(''):'';
@@ -1125,7 +1133,7 @@ const BAD_VOICES=new Set((()=>{try{return JSON.parse(localStorage.getItem('th_ba
 function markBadVoice(v){ if(!v)return; BAD_VOICES.add(v.name); try{localStorage.setItem('th_bad_voices',JSON.stringify([...BAD_VOICES]))}catch(e){} }
 function voiceFor(code){ const all=('speechSynthesis' in window)?speechSynthesis.getVoices():[]; const pre=code==='zh'?'zh':code;
   const vs=all.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(pre)&&!BAD_VOICES.has(v.name)); if(!vs.length)return null;
-  const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i>=0?i:(FEMALE.test(v.name)?200:100);};
+  const rank=rankVoice;
   return vs.sort((a,b)=>rank(a)-rank(b))[0]; }
 function pickVoice(){const val=$('voice').value||'';if(val.startsWith('c:')&&tts)return {claude:val.slice(2)};const v=voices[+val];return v||null;}
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}

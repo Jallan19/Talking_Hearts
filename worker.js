@@ -21,7 +21,8 @@
 // ============================================================
 
 const MODEL = 'claude-haiku-5-5';   // fast and low-cost
-const DAILY_LIMIT = 60;             // AI replies per visitor per day (lessons and quizzes use a few each)
+const DAILY_LIMIT = 400;            // AI replies per visitor per day (a long demo uses about 100)
+const DAILY_TOTAL = 3000;           // AI replies per day for everyone together (protects the credit)
 
 // Languages Rama can reply in (the page sends the code).
 const LANGS = { en: 'English', hi: 'simple Hindi (Devanagari script)', ms: 'simple Malay (Bahasa Melayu)', id: 'simple Indonesian (Bahasa Indonesia)',
@@ -78,8 +79,11 @@ export default {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const key = ip + ':' + new Date().toISOString().slice(0, 10);
       const used = parseInt((await env.LIMITS.get(key)) || '0', 10);
-      if (used >= DAILY_LIMIT) return reply({ error: 'Daily limit reached' }, 429, cors);
+      const allKey = 'all:' + new Date().toISOString().slice(0, 10);
+      const usedAll = parseInt((await env.LIMITS.get(allKey)) || '0', 10);
+      if (used >= DAILY_LIMIT || usedAll >= DAILY_TOTAL) { console.log('LIMIT reached', used, usedAll); return reply({ error: 'Daily limit reached' }, 429, cors); }
       await env.LIMITS.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+      await env.LIMITS.put(allKey, String(usedAll + 1), { expirationTtl: 60 * 60 * 26 });
     }
 
     // 3. Ask the AI (the secret key is added here, on the server)
