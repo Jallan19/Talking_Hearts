@@ -11,6 +11,7 @@
 //    ANTHROPIC_API_KEY  (Secret)    your Claude API key
 //    ALLOWED_ORIGIN     (Variable)  e.g. https://jai-allan.github.io
 //    LIMITS             (KV binding, optional) for the daily limit
+//    AI                 (Workers AI binding, optional) backup brain if Claude fails
 //
 //  SOS text message (fill in ONE or BOTH):
 //    SMS by Twilio:   TWILIO_SID, TWILIO_TOKEN (Secrets), TWILIO_FROM (Variable),
@@ -21,6 +22,11 @@
 // ============================================================
 
 const MODEL = 'claude-haiku-5-5';   // fast and low-cost
+// Workers AI backup models, chosen by live tests on this account (Dec 2026):
+// Llama 3.3 70B: fast and right in 8 languages; Mistral Small: reliable Japanese; GPT-OSS 120B: slower but strongest second try.
+const BACKUP_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const BACKUP_JA = '@cf/mistralai/mistral-small-3.1-24b-instruct';
+const BACKUP_2ND = '@cf/openai/gpt-oss-120b';
 const DAILY_LIMIT = 400;            // AI replies per visitor per day (a long demo uses about 100)
 const DAILY_TOTAL = 3000;           // AI replies per day for everyone together (protects the credit)
 
@@ -94,37 +100,55 @@ export default {
     const system = ({ song: SONGWRITER, lesson: TEACHER, quiz: QUIZ, chat: RAMA })[mode] +
       '\nToday is ' + now + ' (' + tz + ' time). If asked the day, date or time, say it simply.' + live +
       '\nReply ONLY in ' + LANGS[lang] + ', even if the person writes or speaks in another language (their words may be badly transcribed). Never switch language yourself: the page switches when they ask.';
-    let ai;
+    // Claude first. If Claude fails (no credit, key problem, busy, down, or an empty answer),
+    // the backup AI on Cloudflare (Workers AI, same account, no extra key) answers instead.
+    let text = '', data = {}, why = '', brain = 'claude';
+    const askClaude = (maxTokens) => fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: env.MODEL || MODEL, max_tokens: maxTokens, system, messages }),
+    });
     try {
-      ai = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': env.ANTHROPIC_API_KEY,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({ model: env.MODEL || MODEL, max_tokens: ({ song: 1200, lesson: 1500, quiz: 3000, chat: 1000 })[mode], system, messages }),
-      });
-    } catch (e) {
-      return reply({ error: 'Could not reach the AI' }, 502, cors);
+      const ai = await askClaude(({ song: 1200, lesson: 1500, quiz: 3000, chat: 1000 })[mode]);
+      if (ai.ok) {
+        data = await ai.json();
+        text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+        if (!text) {   // empty answer (it ran out of room): ask once more with plenty of room
+          console.log('AI empty', mode, data.stop_reason, JSON.stringify((data.content || []).map(b => b.type)));
+          try {
+            const again = await askClaude(3000);
+            if (again.ok) { data = await again.json(); text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim(); }
+          } catch {}
+          if (!text) why = 'empty answer';
+        }
+      } else {
+        why = 'status ' + ai.status;
+        console.log('AI error', ai.status, (await ai.text()).slice(0, 300));
+      }
+    } catch (e) { why = 'unreachable'; }
+    if (!text && env.AI) {
+      const models = [env.BACKUP_MODEL || (lang === 'ja' ? BACKUP_JA : BACKUP_MODEL), BACKUP_2ND];
+      for (let attempt = 0; attempt < models.length && !text; attempt++) {   // each answer is checked: right script, not too short
+        try {
+          const strict = attempt ? '\nIMPORTANT: write every word of your reply (including any questions, options and explanations) in ' + LANGS[lang] + '. Write complete, natural sentences.' : '';
+          const r = await env.AI.run(models[attempt], {
+            messages: [{ role: 'system', content: system + strict }, ...messages],
+            max_tokens: ({ song: 500, lesson: 600, quiz: 1500, chat: 400 })[mode],
+          });
+          let t = r && (r.response ?? r.choices?.[0]?.message?.content ?? '');
+          if (t && typeof t !== 'string') t = JSON.stringify(t);
+          t = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+          if (backupOK(t, lang, mode)) { text = t; brain = 'backup'; console.log('BACKUP used (' + why + '): ' + models[attempt] + ', ' + mode + ' ' + lang + ', ' + text.length + ' chars'); }
+          else console.log('BACKUP answer rejected (' + mode + ' ' + lang + '): ' + t.slice(0, 60));
+        } catch (e) { console.log('BACKUP failed: ' + String(e.message || e).slice(0, 200)); }
+      }
     }
-    if (!ai.ok) {
-      console.log('AI error', ai.status, (await ai.text()).slice(0, 300));
-      return reply({ error: 'AI unavailable' }, ai.status === 429 ? 429 : 502, cors);
+    if (!text) {
+      if (why === 'empty answer') return reply({ error: 'AI sent an empty answer' }, 502, cors);
+      if (why === 'unreachable') return reply({ error: 'Could not reach the AI' }, 502, cors);
+      return reply({ error: 'AI unavailable' }, why === 'status 429' ? 429 : 502, cors);
     }
-    let data = await ai.json();
-    let text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
-    if (!text) {   // empty answer (it ran out of room): ask once more with plenty of room
-      console.log('AI empty', mode, data.stop_reason, JSON.stringify((data.content || []).map(b => b.type)));
-      try {
-        const again = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model: env.MODEL || MODEL, max_tokens: 3000, system, messages }) });
-        if (again.ok) { data = await again.json(); text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim(); }
-      } catch {}
-      if (!text) return reply({ error: 'AI sent an empty answer' }, 502, cors);
-    }
-    console.log('AI ' + mode + ' ' + lang + ' ok, ' + text.length + ' chars, stop=' + data.stop_reason);
+    if (brain === 'claude') console.log('AI ' + mode + ' ' + lang + ' ok, ' + text.length + ' chars, stop=' + data.stop_reason);
 
     // 4. Send the answer back to the page
     if (mode === 'song') {
@@ -133,7 +157,7 @@ export default {
         const song = JSON.parse(match ? match[0] : text);
         const lines = (Array.isArray(song.lines) ? song.lines : []).slice(0, 6).map(l => String(l).slice(0, 80));
         if (!lines.length) throw new Error('empty');
-        return reply({ title: String(song.title || 'A little song').slice(0, 60), lines }, 200, cors);
+        return reply({ title: String(song.title || 'A little song').slice(0, 60), lines, brain }, 200, cors);
       } catch {
         return reply({ error: 'Song came back in the wrong shape' }, 502, cors);
       }
@@ -145,12 +169,12 @@ export default {
           && q.options.length === 3 && [0, 1, 2].includes(+q.answer) && typeof q.why === 'string').slice(0, 5)
           .map(q => ({ q: q.q.slice(0, 160), options: q.options.map(o => String(o).slice(0, 60)), answer: +q.answer, why: q.why.slice(0, 220) }));
         if (qs.length < 5) throw new Error('too few');
-        return reply({ questions: qs }, 200, cors);
+        return reply({ questions: qs, brain }, 200, cors);
       } catch {
         return reply({ error: 'Quiz came back in the wrong shape' }, 502, cors);
       }
     }
-    return reply({ text: text.slice(0, 600) }, 200, cors);
+    return reply({ text: text.slice(0, 600), brain }, 200, cors);
   },
 };
 
@@ -160,6 +184,19 @@ Build on what they say and never repeat a fact you already gave. Topics can be a
 Accuracy: only teach well-established facts and say when you are not sure. Politics, wars and world affairs: balanced and neutral, no personal opinions, and mention that recent events may have changed. Astrology is a cultural tradition, not science: say so gently. Famous people: public achievements only, no gossip. Health: general information only, suggest asking their doctor.
 If they don't know what to learn, suggest two gentle topics. No lists, no markdown, no emojis. Never use the words "stop", "quiet" or "enough".
 When they choose or change the topic, confirm it first: begin with a few words that show what they asked about (for example "The Titanic, what a good question." or "You asked about the weather."). If their words seem cut off, misheard or unclear, do not guess: ask one short question to check what they mean, for example "Did you mean the Second World War?"`;
+
+// Is a backup answer usable? Long enough, and (for quizzes) the question text, written in the right script.
+const SCRIPT = { hi: /[\u0900-\u097f]/g, zh: /[\u4e00-\u9fff]/g, ja: /[\u3040-\u30ff\u4e00-\u9fff]/g, ar: /[\u0600-\u06ff]/g };
+function backupOK(t, lang, mode) {
+  if (!t) return false;
+  let body = t;
+  if (mode === 'quiz') { try { const m = t.match(/\{[\s\S]*\}/); const q = JSON.parse(m ? m[0] : t).questions || []; body = q.map(x => [x.q, ...(x.options || []), x.why].join(' ')).join(' '); } catch { return false; } }
+  const letters = (body.match(/\p{L}/gu) || []).length;
+  if (letters < (SCRIPT[lang] && lang !== 'hi' && lang !== 'ar' ? 4 : 12)) return false;
+  if (lang === 'ja' && !/[\u3040-\u30ff]/.test(body)) return false;              // Japanese needs kana, not just Chinese characters
+  if (SCRIPT[lang]) return (body.match(SCRIPT[lang]) || []).length / letters > 0.5;
+  return (body.match(/[\u0600-\u06ff\u0900-\u097f\u3040-\u30ff\u4e00-\u9fff]/g) || []).length / letters < 0.2;   // Latin languages: mostly Latin letters
+}
 
 // ---- Live information: weather (Open-Meteo, free, no key) and news headlines (BBC World RSS) ----
 const WEATHER_RE = /weather|temperature|rain|raining|forecast|humid|hot today|cold today|sunny|cloudy|windy|मौसम|बारिश|तापमान|cuaca|hujan|suhu|météo|il fait|pluie|clima|tiempo hace|lluvia|天气|下雨|気温|天気|雨|طقس|الجو|حرارة|مطر/i;

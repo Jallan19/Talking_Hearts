@@ -383,6 +383,7 @@ function isEcho(t){if(typeof mode!=='undefined'&&mode==='learn'&&learn.awaiting=
 // ============================================================
 const WORKER_URL = 'https://talking-hearts.jallan-pro19.workers.dev';
 async function callWorker(mode,messages,signal){ const j=await callWorker0(mode,messages,signal);
+  if(j&&j.brain==='backup')log('Answered by the backup AI (Cloudflare), Claude was unavailable');
   if((mode==='chat'||mode==='lesson')&&!String(j&&j.text||'').trim())throw {code:'empty',message:'AI sent an empty answer'};
   return j; }
 async function callWorker0(mode,messages,signal){
