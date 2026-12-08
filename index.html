@@ -235,7 +235,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const UA=navigator.userAgent;
 const IS_IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const IS_WEBKIT_SR=IS_IOS||(/Safari/.test(UA)&&!/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/.test(UA));   // Safari: restart the mic as little as possible
-let typeMode=false, micWorked=false, recStartedAt=0, fastEnds=0, netErrs=0, tapMode=false;
+let pendingLang=false, typeMode=false, micWorked=false, recStartedAt=0, fastEnds=0, netErrs=0, tapMode=false;
 const HELP={
  none:"This browser can\u2019t hear speech. Firefox, DuckDuckGo and in-app browsers (WhatsApp, Instagram) don\u2019t support it. For voice, open the link in <b>Chrome</b> or <b>Edge</b>, or <b>Safari</b> on iPhone, iPad or Mac. You can also type to Rama below, and she will still answer out loud.",
  blocked:"The microphone is blocked for this page. Tap the icon next to the web address and <b>allow the microphone</b>, then press the heart again. <b>iPhone/iPad:</b> Settings \u203a Apps \u203a Safari \u203a Microphone: Allow, and Settings \u203a General \u203a Keyboard \u203a <b>Enable Dictation</b>: on. <b>Mac Safari:</b> System Settings \u203a Keyboard \u203a Dictation: on. Or type to Rama below.",
@@ -671,35 +671,42 @@ const L10N={
   after:'هل تحب أن تتعلم المزيد عن هذا، أم تختار موضوعًا جديدًا؟ يمكننا أيضًا أن ننهي لليوم.',
   hello:'مرحبًا، أنا راما. خذ وقتك. أنا هنا متى أردت الحديث.',vol:v=>v===0?'الصوت مغلق':'مستوى الصوت '+v+' بالمئة'}};
 const L10N_MORE={
- en:{retry:"Sorry, I lost my thought for a moment. Could you say that again?",switched:"Of course. I will speak English now. What would you like to talk about?"},
- hi:{retry:"माफ़ कीजिए, मैं एक पल के लिए भूल गई। क्या आप फिर से कह सकते हैं?",switched:"ज़रूर। अब मैं हिंदी में बात करूँगी। आप किस बारे में बात करना चाहेंगे?"},
- ms:{retry:"Maaf, saya terlupa sekejap. Boleh ulang sekali lagi?",switched:"Baiklah. Saya akan bercakap dalam Bahasa Melayu sekarang. Apa yang anda mahu bualkan?"},
- id:{retry:"Maaf, saya lupa sebentar. Bisa diulangi?",switched:"Baik. Sekarang saya akan berbicara dalam Bahasa Indonesia. Anda ingin membicarakan apa?"},
- fr:{retry:"Pardon, j’ai perdu le fil un instant. Pouvez-vous répéter ?",switched:"Bien sûr. Je vais parler français maintenant. De quoi aimeriez-vous parler ?"},
- es:{retry:"Perdón, me distraje un momento. ¿Puede repetirlo?",switched:"Claro. Ahora hablaré en español. ¿De qué le gustaría hablar?"},
- zh:{retry:"不好意思，我刚才走神了。您能再说一遍吗？",switched:"好的，我现在说中文。您想聊些什么？"},
- ja:{retry:"すみません、少し考えがとまってしまいました。もう一度言っていただけますか？",switched:"かしこまりました。これから日本語で話します。何について話しましょうか？"},
- ar:{retry:"عذرًا، فقدت تركيزي للحظة. هل يمكنك أن تعيد ما قلت؟",switched:"بالتأكيد. سأتحدث بالعربية الآن. عن ماذا تحب أن نتحدث؟"}};
+ en:{which:"Which language would you like? I can speak English, Hindi, Malay, Indonesian, French, Spanish, Mandarin, Japanese or Arabic.",retry:"Sorry, I lost my thought for a moment. Could you say that again?",switched:"Of course. I will speak English now. What would you like to talk about?"},
+ hi:{which:"आप कौन सी भाषा चाहेंगे? मैं अंग्रेज़ी, हिंदी, मलय, इंडोनेशियाई, फ़्रेंच, स्पेनिश, मंदारिन, जापानी या अरबी बोल सकती हूँ।",retry:"माफ़ कीजिए, मैं एक पल के लिए भूल गई। क्या आप फिर से कह सकते हैं?",switched:"ज़रूर। अब मैं हिंदी में बात करूँगी। आप किस बारे में बात करना चाहेंगे?"},
+ ms:{which:"Bahasa apa yang anda mahu? Saya boleh bercakap Inggeris, Hindi, Melayu, Indonesia, Perancis, Sepanyol, Mandarin, Jepun atau Arab.",retry:"Maaf, saya terlupa sekejap. Boleh ulang sekali lagi?",switched:"Baiklah. Saya akan bercakap dalam Bahasa Melayu sekarang. Apa yang anda mahu bualkan?"},
+ id:{which:"Bahasa apa yang Anda inginkan? Saya bisa berbicara Inggris, Hindi, Melayu, Indonesia, Prancis, Spanyol, Mandarin, Jepang, atau Arab.",retry:"Maaf, saya lupa sebentar. Bisa diulangi?",switched:"Baik. Sekarang saya akan berbicara dalam Bahasa Indonesia. Anda ingin membicarakan apa?"},
+ fr:{which:"Quelle langue voulez-vous ? Je parle anglais, hindi, malais, indonésien, français, espagnol, mandarin, japonais ou arabe.",retry:"Pardon, j’ai perdu le fil un instant. Pouvez-vous répéter ?",switched:"Bien sûr. Je vais parler français maintenant. De quoi aimeriez-vous parler ?"},
+ es:{which:"¿Qué idioma prefiere? Hablo inglés, hindi, malayo, indonesio, francés, español, mandarín, japonés o árabe.",retry:"Perdón, me distraje un momento. ¿Puede repetirlo?",switched:"Claro. Ahora hablaré en español. ¿De qué le gustaría hablar?"},
+ zh:{which:"您想用哪种语言？我会说英语、印地语、马来语、印尼语、法语、西班牙语、中文、日语或阿拉伯语。",retry:"不好意思，我刚才走神了。您能再说一遍吗？",switched:"好的，我现在说中文。您想聊些什么？"},
+ ja:{which:"どの言語がいいですか？英語、ヒンディー語、マレー語、インドネシア語、フランス語、スペイン語、中国語、日本語、アラビア語が話せます。",retry:"すみません、少し考えがとまってしまいました。もう一度言っていただけますか？",switched:"かしこまりました。これから日本語で話します。何について話しましょうか？"},
+ ar:{which:"أي لغة تفضل؟ أستطيع التحدث بالإنجليزية والهندية والملايوية والإندونيسية والفرنسية والإسبانية والصينية واليابانية والعربية.",retry:"عذرًا، فقدت تركيزي للحظة. هل يمكنك أن تعيد ما قلت؟",switched:"بالتأكيد. سأتحدث بالعربية الآن. عن ماذا تحب أن نتحدث؟"}};
 // "Speak to me in Hindi", "change to English", "हिंदी में बोलो", "说英语": switch language by voice.
 // When Rama listens in another language, English commands come back written in that script
 // (e.g. "स्पीक टू मी इन स्पेनिश"), so each language name is listed in many scripts.
 const LANG_FORMS={
- en:['english','イングリッシュ','イングリシュ','イングリッシ','inggeris','inggris','anglais','inglés','ingles','इंग्लिश','इंगलिश','अंग्रेज़ी','अंग्रेजी','英语','英文','英語','えいご','イングリッシュ','الإنجليزية','الانجليزية','إنجليزي','انجليزي','انقليزي'],
- hi:['hindi','हिंदी','हिन्दी','印地语','印地語','ヒンディー','ヒンディ','الهندية','هندي','hindú'],
- ms:['malay','melayu','malais','malayo','मलय','मलेशियन','马来语','馬來語','マレー','الملايو','الماليزية','ملايو'],
- id:['indonesian','bahasa indonesia','indonésien','indonesio','इंडोनेशियन','印尼语','印度尼西亚语','インドネシア語','الإندونيسية','اندونيسي'],
- fr:['french','français','francais','perancis','prancis','francés','frances','फ्रेंच','फ्रैंच','फ्रांसीसी','法语','法文','法語','フランス語','フレンチ','الفرنسية','فرنسي'],
- es:['spanish','español','espanol','espagnol','sepanyol','spanyol','स्पेनिश','स्पैनिश','स्पेनिस','स्पेनिश','西班牙语','西班牙文','西班牙語','スペイン語','スパニッシュ','الإسبانية','الاسبانية','اسباني','إسباني'],
- zh:['mandarin','chinese','cina','chinois','chino','mandarín','मंदारिन','मैंडरिन','चाइनीज़','चाइनीज','चाइनीस','चीनी','中文','普通话','汉语','華語','中国語','北京語','チャイニーズ','الصينية','صيني','الماندرين'],
- ja:['japanese','jepun','jepang','japonais','japonés','japones','जापानी','जैपनीज़','जापानीज़','日语','日文','日本語','にほんご','ジャパニーズ','اليابانية','ياباني'],
- ar:['arabic','arab','bahasa arab','arabe','árabe','अरबी','अरेबिक','阿拉伯语','阿拉伯語','アラビア語','العربية','عربي','بالعربي']
+ en:['english','inglish','englisch','انجلش','إنجلش','انجليش','انقلش','انقليش','إنقليزي','انقليزي','إنجليزية','انجليزية','الإنكليزية','انكليزي','英格利什','英格利希','イングリッシュ','イングリシュ','イングリッシ','inggeris','inggris','anglais','inglés','ingles','इंग्लिश','इंगलिश','अंग्रेज़ी','अंग्रेजी','英语','英文','英語','えいご','イングリッシュ','الإنجليزية','الانجليزية','إنجليزي','انجليزي','انقليزي'],
+ hi:['hindi','hindu language','هيندي','هندية','ヒンドゥー','印度语','हिंदी','हिन्दी','印地语','印地語','ヒンディー','ヒンディ','الهندية','هندي','hindú'],
+ ms:['malay','bahasa melayu','malaysian','ملاي','مالاي','مالايو','ماليزي','マレーシア','マレー語','马来','melayu','malais','malayo','मलय','मलेशियन','马来语','馬來語','マレー','الملايو','الماليزية','ملايو'],
+ id:['indonesian','indonesia language','اندونيشن','اندونيشان','إندونيشن','اندونيسيان','إندونيسي','اندونيسي','インドネシアン','インドネシア','印尼','bahasa indonesia','indonésien','indonesio','इंडोनेशियन','印尼语','印度尼西亚语','インドネシア語','الإندونيسية','اندونيسي'],
+ fr:['french','فرنش','فرينش','فرنسية','フランス','法国话','français','francais','perancis','prancis','francés','frances','फ्रेंच','फ्रैंच','फ्रांसीसी','法语','法文','法語','フランス語','フレンチ','الفرنسية','فرنسي'],
+ es:['spanish','سبانش','سبانيش','اسبانش','إسبانيش','اسبانيش','إسبانية','اسبانية','スペイン','西班牙','español','espanol','espagnol','sepanyol','spanyol','स्पेनिश','स्पैनिश','स्पेनिस','स्पेनिश','西班牙语','西班牙文','西班牙語','スペイン語','スパニッシュ','الإسبانية','الاسبانية','اسباني','إسباني'],
+ zh:['mandarin','تشاينيز','شاينيز','ماندرين','صينية','マンダリン','チャイナ','华语','chinese','cina','chinois','chino','mandarín','मंदारिन','मैंडरिन','चाइनीज़','चाइनीज','चाइनीस','चीनी','中文','普通话','汉语','華語','中国語','北京語','チャイニーズ','الصينية','صيني','الماندرين'],
+ ja:['japanese','جابانيز','جبانيز','جابنيز','يابانية','日本語','ジャパン','jepun','jepang','japonais','japonés','japones','जापानी','जैपनीज़','जापानीज़','日语','日文','日本語','にほんご','ジャパニーズ','اليابانية','ياباني'],
+ ar:['arabic','arabian','arabik','alphabet','آرابيك','ارابيك','ارابك','العربي','アラビック','アラビア','arab','bahasa arab','arabe','árabe','अरबी','अरेबिक','阿拉伯语','阿拉伯語','アラビア語','العربية','عربي','بالعربي']
 };
-const LANG_CUE_X=/(スピーク|スペク|トーク|チェンジ|スイッチ|イン|ミー|トゥー|スピク|स्पीक|टॉक|टोक|चेंज|स्विच|इन |टू |बोल|बात|भाषा|说|講|讲|用|换|切换|話|に切り替え|تكلم|تحدث|بال|غير|اللغة)/;
-function langRequest(t){ t=String(t||'').trim(); if(!t)return null;
+const LANG_CUE_X=/(سبيك|سبيكت|تشينج|شينج|سويتش|كلمني|احكي|تكلمي|كلم| ان | إن | تو | مي |斯皮克|说|讲|スピーク|スペク|トーク|チェンジ|スイッチ|イン|ミー|トゥー|スピク|स्पीक|टॉक|टोक|चेंज|स्विच|इन |टू |बोल|बात|भाषा|说|講|讲|用|换|切换|話|に切り替え|تكلم|تحدث|بال|غير|اللغة)/;
+function langNameAny(t){ t=String(t||'').toLowerCase().trim(); if(!t)return null;
+  const cjk=/[\u3040-\u30ff\u4e00-\u9fff]/.test(t); if(cjk?t.replace(/\s/g,'').length>24:t.split(/\s+/).length>6)return null;
+  for(const [code,forms] of Object.entries(LANG_FORMS)) for(const f of forms){
+    if(/^[a-z]/i.test(f)&&!cjk){ if(new RegExp('(^|[^a-zà-ÿ])'+f.replace(/ /g,'\\s+')+'(?![a-zà-ÿ])','i').test(t))return code; }
+    else if(t.includes(f))return code; }
+  return null; }
+const LANG_ASK=/^(?:(?:can|could|will) you |please |now |ok |okay )*(?:(?:speak|talk|switch|change)(?: (?:the )?language)?(?: (?:to|with|in))?(?: me)?(?: (?:in|to|into))?(?: (?:another|other|a different|a new) language)?|(?:another|different|other) language(?: please)?)\s*[.?!]?$|^(?:سبيك|سبيكت)(?: تو)?(?: مي)?(?: ان)?$|^स्पीक(?: टू)?(?: मी)?(?: इन)?$|^スピーク(?:トゥー)?(?:ミー)?(?:イン)?$|^(?:换|切换)(?:一下)?(?:语言)?$/i;
+function langRequest(t,strict){ t=String(t||'').trim(); if(!t)return null;
   const cjk=/[぀-ヿ一-鿿]/.test(t);
   if(cjk ? t.replace(/\s/g,'').length>24 : t.split(/\s+/).length>12) return null;   // commands are short
   const low=t.toLowerCase().replace(/[.,!?。！？،]/g,' ').replace(/\s+/g,' ').trim();
-  const short=low.split(' ').length<=3;                     // "French", "in French", "Spanish please"
+  const short=!strict&&low.split(' ').length<=3&&!/alphabet/.test(low);   // "French", "in French" (not while choosing a LEARN topic)                     // "French", "in French", "Spanish please"
   for(const [code,forms] of Object.entries(LANG_FORMS)) for(const f of forms){
     if(/^[a-z]/i.test(f)&&cjk&&LANG_CUE_X.test(low)&&low.includes(f)) return code;   // "スペクトMeインReason"
     if(code==='en'&&cjk&&LANG_CUE_X.test(low)&&/reason|inglish|engl/i.test(low)) return 'en';   // "English" heard by a Japanese/Chinese listener
@@ -723,7 +730,13 @@ async function think(text){
   setState('THINKING','Rama is thinking…');
   startTicks();
   const my=++run; ctrl=new AbortController(); const tStart=performance.now();
-  const want=(mode==='learn'&&learn.awaiting==='answer')?null:langRequest(text);
+  const inQuiz=(mode==='learn'&&learn.awaiting==='answer');
+  let want=inQuiz?null:langRequest(text, mode==='learn');
+  if(!want&&!inQuiz&&pendingLang)want=langNameAny(text);           // answer to "which language?"
+  pendingLang=false;
+  if(!want&&!inQuiz&&LANG_ASK.test(String(text).trim())){            // "speak to me…" was cut off before the language
+    pendingLang=true; stopTicks(); const say=L10N_MORE[curLang()].which; log('Language request without a language: asking which');
+    history.push({role:'assistant',content:say}); return speakReply(say,my); }
   if(want&&LANGS[want]&&want!==curLang()){ $('lang').value=want; try{$('lang').onchange();}catch(e){}
     log('Language by voice → '+want); stopTicks(); const say=L10N_MORE[want].switched;
     history.push({role:'assistant',content:say}); return speakReply(say,my); }
@@ -1091,6 +1104,19 @@ function loadVoices(){
   if(keep&&[...$('voice').options].some(o=>o.value===keep))$('voice').value=keep;
 }
 const CLAUDE_V=[['rounded','Rounded: warm and calm (recommended)'],['buttery','Buttery: smooth and friendly'],['airy','Airy: light and gentle'],['glassy','Glassy: clear and bright']];
+// Which language is this sentence written in? (so English text is never read by an Arabic voice)
+const EN_WORDS=/\b(the|and|you|your|is|are|what|would|like|today|hello|how|with|this|that|it's|i'm|can|will)\b/gi;
+function textLang(t){ t=String(t||''); const cur=curLang();
+  if(/[\u0600-\u06ff]/.test(t))return 'ar'; if(/[\u0900-\u097f]/.test(t))return 'hi';
+  if(/[\u3040-\u30ff]/.test(t))return 'ja'; if(/[\u4e00-\u9fff]/.test(t))return cur==='ja'?'ja':'zh';
+  if(!/[a-zà-ÿ]/i.test(t))return cur;
+  if(['ar','hi','ja','zh'].includes(cur))return 'en';                  // Latin letters in a non-Latin language: English
+  if(cur!=='en'&&(t.match(EN_WORDS)||[]).length>=2)return 'en';      // an English sentence in French/Spanish/Malay mode
+  return cur; }
+function voiceFor(code){ const all=('speechSynthesis' in window)?speechSynthesis.getVoices():[]; const pre=code==='zh'?'zh':code;
+  const vs=all.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(pre)); if(!vs.length)return null;
+  const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i>=0?i:(FEMALE.test(v.name)?200:100);};
+  return vs.sort((a,b)=>rank(a)-rank(b))[0]; }
 function pickVoice(){const val=$('voice').value||'';if(val.startsWith('c:')&&tts)return {claude:val.slice(2)};const v=voices[+val];return v||null;}
 if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
 function browserSpeak(reply,done){
@@ -1107,7 +1133,9 @@ function browserSpeak(reply,done){
     setTimeout(()=>{ if(my===run)say(); }, i>0?450:0); };
   const say=()=>{
     const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
-    const pv=pickVoice();if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
+    let pv=pickVoice(); const tl=textLang(u.text);
+    if(tl!==curLang()){ const v2=voiceFor(tl); u.lang=(LANGS[tl]&&LANGS[tl].sr)||u.lang; pv=v2||null; if(!v2)u.voice=null; }
+    if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
     u.rate=+$('pace').value;u.pitch=+$('depth').value;u.volume=vol/100;
     if(pv&&!pv.claude&&!isMale(pv))u.pitch=Math.max(0.6,u.pitch-0.15);   // no male voice for this language on this device: make it deeper
     let fin=false; const txt=u.text||''; const cjkT=/[\u3040-\u30ff\u4e00-\u9fff]/.test(txt);
