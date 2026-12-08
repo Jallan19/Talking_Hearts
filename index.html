@@ -689,7 +689,7 @@ const LANG_FORMS={
  ms:['malay','bahasa melayu','malaysian','ملاي','مالاي','مالايو','ماليزي','マレーシア','マレー語','马来','melayu','malais','malayo','मलय','मलेशियन','马来语','馬來語','マレー','الملايو','الماليزية','ملايو'],
  id:['indonesian','indonesia language','اندونيشن','اندونيشان','إندونيشن','اندونيسيان','إندونيسي','اندونيسي','インドネシアン','インドネシア','印尼','bahasa indonesia','indonésien','indonesio','इंडोनेशियन','印尼语','印度尼西亚语','インドネシア語','الإندونيسية','اندونيسي'],
  fr:['french','فرنش','فرينش','فرنسية','フランス','法国话','français','francais','perancis','prancis','francés','frances','फ्रेंच','फ्रैंच','फ्रांसीसी','法语','法文','法語','フランス語','フレンチ','الفرنسية','فرنسي'],
- es:['spanish','سبانش','سبانيش','اسبانش','إسبانيش','اسبانيش','إسبانية','اسبانية','スペイン','西班牙','español','espanol','espagnol','sepanyol','spanyol','स्पेनिश','स्पैनिश','स्पेनिस','स्पेनिश','西班牙语','西班牙文','西班牙語','スペイン語','スパニッシュ','الإسبانية','الاسبانية','اسباني','إسباني'],
+ es:['spanish','spanesh','spanich','spanis','espagnole','espanyol','سبانش','سبانيش','اسبانش','إسبانيش','اسبانيش','إسبانية','اسبانية','スペイン','西班牙','español','espanol','espagnol','sepanyol','spanyol','स्पेनिश','स्पैनिश','स्पेनिस','स्पेनिश','西班牙语','西班牙文','西班牙語','スペイン語','スパニッシュ','الإسبانية','الاسبانية','اسباني','إسباني'],
  zh:['mandarin','تشاينيز','شاينيز','ماندرين','صينية','マンダリン','チャイナ','华语','chinese','cina','chinois','chino','mandarín','मंदारिन','मैंडरिन','चाइनीज़','चाइनीज','चाइनीस','चीनी','中文','普通话','汉语','華語','中国語','北京語','チャイニーズ','الصينية','صيني','الماندرين'],
  ja:['japanese','جابانيز','جبانيز','جابنيز','يابانية','日本語','ジャパン','jepun','jepang','japonais','japonés','japones','जापानी','जैपनीज़','जापानीज़','日语','日文','日本語','にほんご','ジャパニーズ','اليابانية','ياباني'],
  ar:['arabic','arabian','arabik','alphabet','آرابيك','ارابيك','ارابك','العربي','アラビック','アラビア','arab','bahasa arab','arabe','árabe','अरबी','अरेबिक','阿拉伯语','阿拉伯語','アラビア語','العربية','عربي','بالعربي']
@@ -715,6 +715,7 @@ function langRequest(t,strict){ t=String(t||'').trim(); if(!t)return null;
       if(!new RegExp('(^|[^a-zà-ÿ])'+F+'(?!'+L+')','i').test(low))continue;
       if(short) return code;
       if(new RegExp('(^|\\s)(in|into|to|en|dalam|bahasa)\\s+'+F+'(?!'+L+')','i').test(low)) return code;
+      if(new RegExp('(speak|talk)\\s+(to\\s+)?me\\s+(and|an|end|on|un|in|en)\\s+'+F+'(?!'+L+')','i').test(low)) return code;   // "speak to me and Spanish" (misheard "in")
       if(new RegExp('(^|\\s)(?<!(?:to|learn|learning|learns)\\s)(speak|talk|chat|reply|answer|cakap|bercakap|bicara|berbicara|parle|parlez|parler|habla|hable|hablar)\\s+(\\S+\\s+){0,2}?'+F+'(?!'+L+')','i').test(low)) return code;
     } else if(low.includes(f)&&(short||LANG_CUE_X.test(low))) return code;
   }
@@ -1113,8 +1114,11 @@ function textLang(t){ t=String(t||''); const cur=curLang();
   if(['ar','hi','ja','zh'].includes(cur))return 'en';                  // Latin letters in a non-Latin language: English
   if(cur!=='en'&&(t.match(EN_WORDS)||[]).length>=2)return 'en';      // an English sentence in French/Spanish/Malay mode
   return cur; }
+// Voices that are listed but make no sound on this device (seen with some Mac voices in Chrome) are skipped.
+const BAD_VOICES=new Set((()=>{try{return JSON.parse(localStorage.getItem('th_bad_voices')||'[]')}catch(e){return []}})());
+function markBadVoice(v){ if(!v)return; BAD_VOICES.add(v.name); try{localStorage.setItem('th_bad_voices',JSON.stringify([...BAD_VOICES]))}catch(e){} }
 function voiceFor(code){ const all=('speechSynthesis' in window)?speechSynthesis.getVoices():[]; const pre=code==='zh'?'zh':code;
-  const vs=all.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(pre)); if(!vs.length)return null;
+  const vs=all.filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(pre)&&!BAD_VOICES.has(v.name)); if(!vs.length)return null;
   const rank=v=>{const i=CALM.findIndex(n=>v.name.includes(n));return i>=0?i:(FEMALE.test(v.name)?200:100);};
   return vs.sort((a,b)=>rank(a)-rank(b))[0]; }
 function pickVoice(){const val=$('voice').value||'';if(val.startsWith('c:')&&tts)return {claude:val.slice(2)};const v=voices[+val];return v||null;}
@@ -1131,9 +1135,11 @@ function browserSpeak(reply,done){
   const next=()=>{ if(my!==run){return;} if(i>=parts.length){done(true);return;}
     if(session&&SR&&srOK&&!dictOn)softRestartRec();      // fresh mic for each part, WITHOUT losing what was just said
     setTimeout(()=>{ if(my===run)say(); }, i>0?450:0); };
+  let tries=0;
   const say=()=>{
     const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=srLang();
     let pv=pickVoice(); const tl=textLang(u.text);
+    if(pv&&!pv.claude&&BAD_VOICES.has(pv.name))pv=voiceFor(curLang());   // the chosen voice is silent here: use the next one
     if(tl!==curLang()){ const v2=voiceFor(tl); u.lang=(LANGS[tl]&&LANGS[tl].sr)||u.lang; pv=v2||null; if(!v2)u.voice=null; }
     if(pv&&!pv.claude){u.voice=pv;u.lang=pv.lang;}
     u.rate=+$('pace').value;u.pitch=+$('depth').value;u.volume=vol/100;
@@ -1141,8 +1147,15 @@ function browserSpeak(reply,done){
     let fin=false; const txt=u.text||''; const cjkT=/[\u3040-\u30ff\u4e00-\u9fff]/.test(txt);
     const wd=setTimeout(()=>{ if(fin||my!==run)return; fin=true; log('Voice froze, moving on'); try{speechSynthesis.cancel();}catch(e){} next(); },
       3000+txt.length*(cjkT?320:90)/Math.max(0.5,+$('pace').value||1));
-    u.onend=()=>{ if(fin)return; fin=true; clearTimeout(wd); next(); };
-    u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; if(fin)return; fin=true; clearTimeout(wd); done(false);};
+    const t0=performance.now(), usedV=(pv&&!pv.claude)?pv:null;
+    const retry=why=>{ if(my!==run)return; markBadVoice(usedV); tries++;
+      log('Voice '+(usedV?usedV.name:'(default)')+' '+why+' for '+u.lang+': trying another voice');
+      if(tries<=4&&usedV){ i--; say(); } else { log('No working voice for '+u.lang+' on this device: reply shown as text'); next(); } };
+    u.onend=()=>{ if(fin)return; fin=true; clearTimeout(wd);
+      const chars=txt.replace(/\s/g,'').length;
+      if(chars>=8&&performance.now()-t0<120&&my===run){ retry('made no sound'); return; }   // finished at once = silent voice
+      tries=0; next(); };
+    u.onerror=e=>{ if(e.error==='interrupted'||e.error==='canceled')return; if(fin)return; fin=true; clearTimeout(wd); retry('failed ('+e.error+')'); };
     speechSynthesis.speak(u);};
   next();
 }
